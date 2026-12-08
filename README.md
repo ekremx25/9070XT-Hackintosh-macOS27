@@ -5,7 +5,7 @@ on **macOS 27.2 (build 26B123)** on an x86 PC, on top of [NullMoth Liberator](ht
 
 ![macOS 27 with an RX 9070 XT](docs/macos27-rx9070xt.jpg)
 
-**Download:** [Releases](../../releases/latest) → `RDNA4-macOS27-0.1.2.dmg` (rebuilt on 8 Dec 2026 with kernel driver 0.1.160)
+**Download:** [Releases](../../releases/latest) → `RDNA4-macOS27-0.1.3.dmg` (package 0.1.3: kernel driver 0.1.160; it installs on top of RDNA4 0.1.2 on macOS 26)
 
 **[English](#english) · [Türkçe](#türkçe) · [中文](#中文)**
 
