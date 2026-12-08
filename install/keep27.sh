@@ -8,6 +8,8 @@ set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 K="/Library/Application Support/RDNA4-27"; L=/Library/Logs/RDNA4-macOS27.log
 [ -f "$K/state" ] && [ -d "$K/kit" ] && [ ! -e "$K/keeper-off" ] || exit 0
+# a newer Liberator: ask the user once and update (install/libcheck27.sh, at most every 6 h), before the driver check below
+[ -f "$K/kit/install/libcheck27.sh" ] && /bin/bash "$K/kit/install/libcheck27.sh"
 exec 9>"$K/.lock"; /usr/bin/lockf -t 0 9 2>/dev/null || exit 0
 . "$K/state"
 mp() { [ -n "$1" ] && diskutil info "$1" 2>/dev/null | sed -n 's/^ *Mount Point: *//p'; }
@@ -29,6 +31,7 @@ echo "$inside" | grep -qx "com.navi48.accelprobe $EXP_AC" || why="$why aux-colle
   "$(dwarfdump --uuid "$K/kit/payload/Navi48Metal27" | awk '{print $2}')" ] || why="$why metal"
 for f in Library/LaunchDaemons/com.navi48.translate.plist Library/LaunchDaemons/com.rdna4.apps27.plist usr/local/navi48/pc-translate.py \
          usr/local/navi48/apps/n48apps27.sh "Library/Application Support/Navi48/allow-root-27"; do [ -e "$DATA/$f" ] || { why="$why services"; break; }; done
+LG="$DATA/Library/NullMoth/bringup/lw-gate.sh"; [ -f "$LG" ] && ! grep -q N48M_ALLOW "$LG" && grep -q 'start_loginwindow() { exec' "$LG" && why="$why services"
 efi=0; E=""; m=0
 if [ -n "${ESP_UUID:-}" ]; then
   E=$(mp "$ESP_UUID"); [ -n "$E" ] || { diskutil mount "$ESP_UUID" >/dev/null 2>&1 && m=1; E=$(mp "$ESP_UUID"); }

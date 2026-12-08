@@ -35,15 +35,27 @@ on run
 	end if
 	set msg to "macOS 27: " & sysV & return & "EFI that boots it: " & esp & " (" & (item 4 of f) & ")" & return & return & ¬
 		"Install: kernel 0.1.158, RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286 (macOS 27 build), shader + app services, and a keeper on this Mac that puts the driver back if a Liberator update replaces it." & return & return & ¬
-		"Everything replaced is backed up. macOS 26 itself is not changed."
-	set b to button returned of (display dialog msg buttons {"Uninstall", "Cancel", "Install"} default button "Install" cancel button "Cancel" with title "RDNA4 macOS 27")
-	if b is "Install" then
+		"Update Liberator: Liberator's new system package and EFI kexts, then the RDNA4 driver again (instead of Liberator's own Install on macOS 27, which removes the driver)." & return & return & "Everything replaced is backed up. macOS 26 itself is not changed."
+	set opts to {"Install / repair RDNA4 on macOS 27", "Update Liberator on macOS 27 (choose its kit .tar.gz)", "Uninstall RDNA4 from macOS 27"}
+	set c to choose from list opts with title "RDNA4 macOS 27" with prompt msg default items {item 1 of opts}
+	if c is false then return
+	set kitArg to ""
+	if (item 1 of c) is item 1 of opts then
 		set act to "install"
+	else if (item 1 of c) is item 2 of opts then
+		set act to "liberator"
+		set kf to choose file with prompt "Choose Liberator's kit: nullmoth-v3-kit-<version>.tar.gz (from the Liberator release on GitHub, not the app zip)"
+		set kp to POSIX path of kf
+		if kp does not end with ".tar.gz" then
+			display dialog "That is not a nullmoth-v3-kit-<version>.tar.gz file." buttons {"OK"} default button 1 with title "RDNA4 macOS 27" with icon caution
+			return
+		end if
+		set kitArg to " " & quoted form of kp
 	else
 		set act to "uninstall"
 	end if
 	try
-		do shell script "/bin/bash " & quoted form of (inst & "one-click.sh") & " " & act & " " & quoted form of sysV & " " & quoted form of dataV & " /dev/" & esp with administrator privileges
+		do shell script "/bin/bash " & quoted form of (inst & "one-click.sh") & " " & act & " " & quoted form of sysV & " " & quoted form of dataV & " /dev/" & esp & kitArg with administrator privileges
 		display dialog "Done (" & act & "). Restart and boot macOS 27 from the boot menu." & return & return & "Log: /Library/Logs/RDNA4-macOS27.log" buttons {"OK"} default button 1 with title "RDNA4 macOS 27"
 	on error e
 		set t to do shell script "tail -n 12 /Library/Logs/RDNA4-macOS27.log 2>/dev/null; true"

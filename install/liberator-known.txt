@@ -1,0 +1,4 @@
+# md5 of macOS 27's /usr/libexec/a2x/a2xlaunch -> the Liberator kit that put it there (used to tell which Liberator is installed)
+ead1da13684d3696b2d691e32db31105 v3-kit-3.0.0-beta.7
+c899d491c994763532518d3d6bd86334 v3-kit-3.0.0-beta.8
+d81c21b63d945119817a690fd0a901dd v3-kit-3.0.0-beta.9

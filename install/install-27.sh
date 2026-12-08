@@ -10,6 +10,7 @@
 #  3. the shader translate service (/usr/local/navi48: translator, python, spirv-val, launchd com.navi48.translate without sandbox) and the
 #     application allow-list service (com.rdna4.apps27) on macOS 27; markers allow-root-27, n48m-noshadow; the macOS 26 shader cache as a seed.
 #  4. CoreDisplay useIOP_onAMD (written by some Liberator graphics paths) removed: our display path needs IOPresentment.
+#  5. Liberator's lw-gate.sh gets one line: N48M_ALLOW=1 for loginwindow and the apps of the session (stock copy in the backup).
 # Backups: <Data>/Library/RDNA4-27-backup/<time>/ . Undo: install/uninstall-27.sh "<Data>".
 set -u
 die() { echo "STOP: $*" >&2; exit 1; }
@@ -39,17 +40,23 @@ mkdir "$W/repo"; cp -RX "$FB" "$AC" "$W/repo/" || die "kext copy"
 IDS=(-b com.hackintosh.RDNA4FB -b com.navi48.accelprobe)
 # keep the other kexts of the current collection (Liberator's NMXAudio, ...): found by bundle id on the macOS 27 Data volume or in a
 # NullMoth kit on this Mac; a missing one stops the install (give it with --add-kext)
+M27=$(md5 -q "$SYS/usr/libexec/a2x/a2xlaunch" 2>/dev/null)
 if [ -f "$AUX" ]; then
   while IFS= read -r id; do
     case "$id" in com.hackintosh.RDNA4FB|com.navi48.accelprobe|"") continue;; esac
+    # Apple graphics drivers a Liberator "apple" install (or its in-place update on macOS 27) put into the collection: not ours to keep
+    case "$id" in com.apple.*) echo "not keeping $id (Apple driver from a Liberator graphics install)"; continue;; esac
     for k in "${ADD[@]+"${ADD[@]}"}"; do [ "$(bid "$k")" = "$id" ] && continue 2; done
     # the macOS 27 volume's own copy wins; else the NEWEST copy in a NullMoth kit (kits keep the same version number across betas)
     hit=""; best=0
     while IFS= read -r c; do [ "$(bid "$c")" = "$id" ] || continue
       case "$c" in "$DATA"/*) hit=$c; break;; esac
+      # a kit whose a2x launcher is the one macOS 27 runs = the Liberator installed there: its copy wins
+      kr=""; case "$c" in /Library/NullMothKit/*) kr=/Library/NullMothKit/${c#/Library/NullMothKit/}; kr=${kr%%/driver*};; /Library/NullMoth/v3-kit/*) kr=/Library/NullMoth/v3-kit;; esac
+      [ -n "$kr" ] && [ -n "$M27" ] && [ "$(md5 -q "$kr/system/a2x/a2xlaunch" 2>/dev/null)" = "$M27" ] && { hit=$c; break; }
       t=$(stat -f %m "$c/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$c/Contents/Info.plist" 2>/dev/null)" 2>/dev/null || echo 0)
       [ "$t" -gt "$best" ] && { best=$t; hit=$c; }
-    done < <(find "$DATA/Library/Extensions" "$DATA/Library/NullMoth" /Library/NullMothKit -maxdepth 7 -name '*.kext' -type d 2>/dev/null)
+    done < <(find "$DATA/Library/Extensions" "$DATA/Library/NullMoth" /Library/NullMoth/v3-kit /Library/NullMothKit -maxdepth 7 -name '*.kext' -type d 2>/dev/null)
     [ -n "$hit" ] || die "the current collection holds $id, which was not found to link again: give it with --add-kext (nothing changed)"
     echo "keeping $id from $hit"; ADD+=("$hit")
   done < <(/usr/bin/kmutil inspect -A "$AUX" 2>/dev/null | awk -F'\t' '/^(com|org|as|net|io)\./{print $1}')
@@ -95,10 +102,38 @@ V="$DATA/private/var/tmp"; mkdir -p "$V/n48m-spv" "$V/n48m-translate-state"
 [ -d /private/var/tmp/n48m-spv ] && cp -Rn /private/var/tmp/n48m-spv/. "$V/n48m-spv/" 2>/dev/null
 chown -R nobody:wheel "$V/n48m-spv" "$V/n48m-translate-state"; : > "$V/n48m-noshadow"; chown root:wheel "$V/n48m-noshadow"
 [ -f "$CD" ] && /usr/libexec/PlistBuddy -c 'Delete :useIOP_onAMD' "$CD" >/dev/null 2>&1 && echo "CoreDisplay useIOP_onAMD removed"
+# Liberator's lw-gate.sh: loginwindow and what launchd starts after it get N48M_ALLOW=1 (our Metal device for every app of the session)
+LG="$DATA/Library/NullMoth/bringup/lw-gate.sh"
+LW_OLD='start_loginwindow() { exec "$LW" "$@"; }'
+LW_NEW='start_loginwindow() { export N48M_ALLOW=1; /bin/launchctl setenv N48M_ALLOW 1; exec "$LW" "$@"; }   # RDNA4: our Metal device for loginwindow and its children'
+if [ -f "$LG" ] && ! grep -q 'N48M_ALLOW' "$LG"; then
+  if grep -qF "$LW_OLD" "$LG"; then cp -p "$LG" "$BK/lw-gate.sh"; /usr/bin/python3 -I -c 'import sys;p,o,n=sys.argv[1:4];s=open(p).read();open(p,"w").write(s.replace(o,n,1))' "$LG" "$LW_OLD" "$LW_NEW" \
+    && /bin/bash -n "$LG" && echo "lw-gate.sh: N48M_ALLOW line added" || { cp -p "$BK/lw-gate.sh" "$LG"; echo "WARNING: lw-gate.sh not changed"; }
+  else echo "WARNING: lw-gate.sh has no stock start_loginwindow line: not changed (some apps may draw blank)"; fi
+fi
+# --- 6. the macOS 27 helper (com.rdna4.fix27): after a Liberator update made ON macOS 27 it links the driver again without macOS 26.
+# macOS 27's kmutil cannot build an Intel collection, so it gets a private copy of THIS Mac's Tahoe kmutil + collection builder (made the way
+# Liberator does it on macOS 27, with Liberator's own ggmacho tool from its kit on this Mac).
+GG=""; for g in /Library/NullMoth/v3-kit/driver_apple/ggmacho /Library/NullMothKit/*/driver_apple/ggmacho; do [ -x "$g" ] && { [ -z "$GG" ] || [ "$g" -nt "$GG" ]; } && GG=$g; done
+DC=""; for c in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64 /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64h; do [ -f "$c" ] && { DC=$c; break; }; done
+if [ -n "$GG" ] && [ -n "$DC" ]; then
+  KT="$W/k"; mkdir -p "$KT"
+  if "$GG" rebuild "$DC" /usr/lib/libKernelCollectionBuilder.dylib "$KT/kcb.dylib" >/dev/null && "$GG" relink /usr/bin/kmutil "$KT/kmutil" /usr/lib/libKernelCollectionBuilder.dylib /Library/RDNA4/k/kcb.dylib >/dev/null; then
+    codesign -d --entitlements - --xml /usr/bin/kmutil > "$KT/ents.plist" 2>/dev/null
+    codesign -f -s - "$KT/kcb.dylib" >/dev/null 2>&1 && codesign -f -s - --entitlements "$KT/ents.plist" "$KT/kmutil" >/dev/null 2>&1
+    HK="$DATA/Library/RDNA4/k"; mkdir -p "$HK"
+    for x in kmutil kcb.dylib; do cp -f "$KT/$x" "$HK/$x"; done
+    rm -rf "$HK/RDNA4FB.kext" "$HK/Navi48Accel.kext"; cp -RX "$FB" "$AC" "$HK/"; cp -f "$HERE/install/fix27.sh" "$HK/fix27.sh"
+    rm -rf "${HK:?}/extra"; mkdir "$HK/extra"; for k in "${ADD[@]+"${ADD[@]}"}"; do cp -RX "$k" "$HK/extra/"; done   # NMXAudio...: fix27 links them again
+    chown -R root:wheel "$DATA/Library/RDNA4"; chmod 755 "$DATA/Library/RDNA4" "$HK" "$HK/kmutil" "$HK/fix27.sh"
+    cp "$HERE/services/com.rdna4.fix27.plist" "$LD/" && chown root:wheel "$LD/com.rdna4.fix27.plist" && chmod 644 "$LD/com.rdna4.fix27.plist"
+    echo "macOS 27 helper com.rdna4.fix27 set up (link tools from this Mac's Tahoe, $(basename "$DC"))"
+  else echo "WARNING: the macOS 27 helper was not set up (ggmacho failed): after a Liberator update made on macOS 27, boot macOS 26 once"; fi
+else echo "WARNING: the macOS 27 helper was not set up (no Liberator kit with ggmacho on this Mac): after a Liberator update made on macOS 27, boot macOS 26 once"; fi
 echo "installed: aux collection $(stat -f %z "$AUX") bytes, Metal $(v "$G/Navi48Metal.bundle") (macOS 27 build), services translate + apps27"
 # the kit stays on this Mac for the keeper (com.rdna4.keep27 re-applies the driver when something replaced it on macOS 27)
 KIT="/Library/Application Support/RDNA4-27"; mkdir -p "$KIT"
 if [ "$HERE" != "$KIT/kit" ]; then rm -rf "$KIT/kit.new" && /usr/bin/ditto "$HERE" "$KIT/kit.new" && rm -rf "$KIT/kit" && mv "$KIT/kit.new" "$KIT/kit"; fi
 vu() { diskutil info "$1" 2>/dev/null | sed -n 's/^ *Volume UUID: *//p'; }
-printf 'SYS_UUID=%s\nDATA_UUID=%s\n' "$(vu "$SYS")" "$(vu "$DATA")" > "$KIT/state"
+{ grep -v -E '^(SYS_UUID|DATA_UUID)=' "$KIT/state" 2>/dev/null; printf 'SYS_UUID=%s\nDATA_UUID=%s\n' "$(vu "$SYS")" "$(vu "$DATA")"; } > "$KIT/state.new" && mv -f "$KIT/state.new" "$KIT/state"   # other keys (ESP_UUID, LIBERATOR) kept
 echo "next: the EFI part (install/efi-27.sh), then boot macOS 27"
