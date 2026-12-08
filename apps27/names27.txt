@@ -1,0 +1,502 @@
+# macOS 27: names put on the driver's application allow-list at every boot by n48apps27.sh.
+# = the app / app extension executables of macOS 27.2 (System/Applications, CoreServices, ExtensionKit), the macOS 26 package defaults
+#   and helpers seen refused on macOS 27. Add your own apps here (one executable name per line); /Applications is added by itself.
+AOSUIPrefPaneLauncher
+AVB Configuration
+AVCPlugin
+About This Mac
+AboutExtension
+AboutSettingsIntents
+AccessKey
+Accessibility Reader
+AccessibilitySettingsExtension
+AccessibilitySettingsSearchExtension
+AccessibilitySettingsWidgetExtension
+AccessibilityUIServer
+AccountsUISettingsAppIntents
+Activity Monitor
+AddPrinter
+AddressBookUrlForwarder
+AirDropHandoffExtension
+AirDropHandoffIntentsExtension
+AirDropUI
+AirPlayUIAgent
+AirPort Utility
+AlarmIntentsExtension
+Album Artwork
+AlchemistInferenceProvider
+App Store
+AppExtensionManagement
+Appearance
+AppearanceIntentsExtension
+Apple Diagnostics
+AppleAccountIntents_macOS
+AppleIDSettings
+AppleIntelligenceReportingSELFIngestor
+AppleScript Utility
+Apps
+Arabesque
+Archive Utility
+AskPermissionAskToResponseExtension
+AskToExtension
+AskToTestResponseUIExtension
+AskToViewExtension
+AssetMetrics
+Audio MIDI Setup
+AudioAppIntentsExtension
+AudiovisualThumbnailExtension
+AuthorizationPromptService
+Automator
+Automator Application Stub
+Automator Installer
+Batteries
+BatterySettingsIntentsExtension
+BiomeSELFIngestor
+BitacoraWorker
+BlackPowderInferenceExtension
+Bluetooth
+Bluetooth File Exchange
+BluetoothSettingsAppIntentsWidgetExtension
+BluetoothSetupAssistant
+BluetoothUIServer
+BluetoothUIService
+Books
+CDs & DVDs Settings Extension
+CDsAndDvDsSettingsIntents
+Calculator
+Calendar
+CalendarFileHandler
+CalendarThumbnailExtension
+Captive Network Assistant
+Certificate Assistant
+ChallengesMessageExtension
+Chess
+ClassKitAppIntents
+ClassKitSettings
+ClassroomDeviceExpert
+ClassroomSettings
+ClippingsThumbnailExtension
+Clock
+ClockAngel
+CloudWorker
+ColorSync Utility
+ComposeReviewExtension
+Computer Name
+ConfigurationProfilesFollowUpExtension
+Console
+ContactThumbnailExtension
+Contacts
+ContactsAppIntentsExtension
+ControlCenter
+ControlCenterSettings
+ControlCenterSettingsIntents
+ControlStrip
+CoreLocationAgent
+CoreMotionFoundationModelExtension
+CoreServicesUIAgent
+Coverage Details
+CoverageSettings
+DDUIExtension
+DVD Player
+Database Events
+DateAndTime Extension
+DateTimeIntentsExtension
+DefaultExtensionEnablement
+Desk View
+DesktopSettings
+DesktopSettingsIntents
+DevicePropertiesExtension
+Diagnostics Reporter
+Dictionary
+Digital Color Meter
+Directory Utility
+DiscHelper
+Disk Utility
+DiskImageMounter
+DisplaysExt
+DisplaysSettingsIntentsExtension
+DoNotDisturbAppIntents
+Dock
+Drift
+Dwell Control
+DynamicBackgroundPosterExtension
+Enhanced Logging
+EnhancedLoggingFollowUpExtension
+Erase Assistant
+EscrowSecurityAlert
+EventKitUIRemoteUIExtension
+ExclavesInferenceProvider
+Expansion Slot Utility
+FSKitModuleManagement
+FaceTime
+FaceTimeNotificationExtension
+Family
+FamilyExtensionHost
+FamilyIntents
+FamilyOutOfProcessUIExtension
+FamilySettings
+FedAutoEvalPlugin
+FedStatsMLHostPlugin
+FedStatsMLHostPluginClassA
+FedStatsMLHostPluginClassB
+FedStatsPluginDynamic
+FedStatsPluginStatic
+Feedback Assistant
+FileProvider-Feedback
+FindMy
+FindMyCoreFollowUpExtension
+FindMyIntentsExtension
+FindMyUIAdaptor
+Finder
+Flurry
+FocusSettingsExtension
+Folder Actions Setup
+FolderActionsDispatcher
+FollowUpSettingsExtension
+Font Book
+FontThumbnailExtension
+Freeform
+GMSSELFIngestor
+GPNonUIExtension
+GPUIExtension
+Game Center
+GameCenterDiagnosticExtension
+GameCenterMacOSSettingsExtension
+GameCenterMessageExtension
+GameCenterSettingsDeviceExpertExtension
+GameCenterSettingsSearchExtension
+GameControllerMacSettings
+GameControllerSettingsIntents
+GameOverlayUI
+GameTrampoline
+Games
+GeneralSettings
+GenerativeAssistantExtension
+GenerativeExperiencesSafetyInferenceProvider
+GenerativePartnerPrototypeExtension
+GenerativePartnerSettingsExtension
+GradientBackgroundPosterExtension
+Grapher
+HeadphoneSettingsExtension
+Hello
+Home
+HomeAppIntentsExtension
+HostInferenceProviderService
+IFTelemetrySELFIngestor
+IFTranscriptSELFIngestor
+IOUIAgent
+Image Capture
+Image Events
+Image Playground
+ImageThumbnailExtension
+InferenceProviderService
+Install Command Line Developer Tools
+Install in Progress
+Installer
+Installer Progress
+IntelligenceFlowAppIntentsExtension
+IntelligencePlatformDataActionsAppIntentsExtension
+InternationalSettingsExtension
+InternetAccountsSettingsExtension
+JavaLauncher
+Journal
+KeyboardAccessAgent
+KeyboardSettings
+KeyboardSettingsIntents
+KeyboardSetupAssistant
+Keychain Access
+Keychain Circle Notification
+Language Chooser
+LegacyPluginEnablement
+Localization
+LockScreen
+LockScreenIntentsExtension
+LoginItems
+LoginItemsIntentsExtension
+MADViewServiceExtension
+MDMMigrationTrampoline
+MKRemoteUI
+MTLReplayer
+MacMailSearchLogProcessor
+Magnifier
+Mail
+MailDiagnosticExtension
+ManagedClient
+Maps
+MapsIntents
+MediaExtensionsSettingsController
+MediaMLExtension
+MediaRemoteAppIntentsExtension
+MediaRemoteUI
+MediaRemoteUIService
+Medical Imaging Calibrator
+Memory Slot Utility
+MenuBarAgent
+Messages
+MessagesAnalyticsWorker
+Microsoft Edge
+Migration Assistant
+Mission Control
+Monterey
+MotionAnomalyFMExtension
+MouseExtension
+MouseIntentsExtension
+Music
+MusicRecognitionMac
+NeptuneOneWallpaper
+NetAuthAgent
+Network
+NetworkSettingsIntents
+NewDeviceOutreachIntents_macOS
+News
+Notes
+NotificationCenter
+NotificationsSettings
+NotificationsSettingsIntents
+NowPlayingTouchUI
+NullPoster
+OBCEngagePlugin
+OBEXAgent
+ODDFeatureDigestsExtension
+ODDIExperimentationExtension
+ODDIMetricsExtension
+OSDUIHelper
+OfficeThumbnailExtension
+PCCAgentClientExtension
+PFLSamplePlugin
+PIPAgent
+PRIMLCKPreemptivePing
+PackageThumbnailExtension
+Paired Devices
+PaperKitExtension
+Pass Viewer
+PasswordManagerAppIntentsExtension
+PasswordSettingsAppIntentsExtension
+Passwords
+PegasusData
+PeopleMessageService
+PeopleViewService
+Phone
+PhoneAppIntentsExtension
+Photo Booth
+PhotoPicker
+Photos
+PhotosPicker
+PhotosPosterProvider
+PlaceholderSettingsSearchTermsIntents
+PlatformSSOToken
+PnRCarPlayOnDeviceWorker
+PnROnDeviceWorker
+Podcasts
+PowerChime
+PowerPreferences
+PrefPaneSearchIntent
+PreloginSystemBannerRenderer
+Preview
+PreviewShell
+PreviewShellMac
+Print Center
+PrinterScannerIntentsExtension
+PrinterScannerSettings
+PrivateEvolutionPlugin
+PrivateMLClientInferenceProviderService
+Pro Display Calibrator
+Problem Reporter
+ProfileHelper
+ProfilesSettingsExt
+ProfilesSettingsIntents
+QuickTime Player
+RapportUIAgent
+RegisterPluginIMApp
+Reminders
+RemoteCatalystPosterExtension
+RepackagingWorker
+Rosetta 2 Updater
+SAMaintenance
+SNCFeaturesPlugin
+SafariBrowsingAssistantWorker
+SafariFeatureUploadWorker
+SafariFeatureUsageRetentionExtension
+SafariSearchUploadWorker
+SafariUsageRetentionExtension
+Screen Sharing
+Screen Time
+ScreenSaverEngine
+ScreenTimeAppIntentsExtension
+ScreenTimePreferencesExtension
+ScreenTimeSettingsResponseExtension
+Screenshot
+Script Editor
+Script Menu
+ScriptMonitor
+SearchPartnerInferenceProvider
+SearchToolDiagnosticExtension
+SearchToolExtension
+SearchUploadWorker
+SecurityImprovementsExtension
+SecurityPrivacyExtension
+SecurityPrivacyIntentsExtension
+SettingsPlaceholder
+SettingsSystemExtensionController
+Setup Assistant
+Sharing
+SharingIntents
+Shell
+ShortcutDroplet
+Shortcuts
+Shortcuts Events
+ShortcutsActions
+Siri
+Siri AI
+SiriASRScoringExtension
+SiriAttentionAndInvocationExtension
+SiriAutoEvalPlugin
+SiriCoreMetricsWorker
+SiriCrisisAppIntentsExtension
+SiriExtensionsDigestExtension
+SiriGeoAppIntentExtension
+SiriInferenceRuntimeDiagnostics
+SiriLogProcessor
+SiriMessagesAppIntentsExtension
+SiriNotebookAppIntentsExtension
+SiriNotificationsAppIntentsExtension
+SiriPhoneAppIntentsExtension
+SiriPhotosAppIntentsExtension
+SiriPlaybackControlAppIntentsExtension
+SiriPreferenceExtension
+SiriSetupSettingsIntents
+SiriSuggestionsLightHousePlugin
+SiriTranscriptScoringExtension
+SiriTurnRestatementExtension
+SiriUploadWorker
+SiriUserSegmentation
+SiriVideoAppIntents
+Software Update
+SoftwareUpdateSettingsExtension
+SoftwareUpdateSettingsExtensionIntents
+Sound
+SoundIntentsExtension
+SpacesTouchBarAgent
+SpeakerIdSamplingExtension
+Spotlight
+SpotlightPreferenceExtension
+SpotlightSettingsIntentsExtension
+StageManagerOnboarding
+StartupDisk
+StartupDiskWidgetExtension
+Stickies
+Stocks
+StopwatchIntentsExtension
+Storage
+StorageDESDXC
+StorageDESSD
+StorageSettingsIntentsExtension
+SuggestedActionsRemoteUI
+System Events
+System Information
+System Settings
+SystemIntents
+SystemUIServer
+TGOnDeviceInferenceProviderService
+TV
+Terminal
+TestFileGeneratorDE
+TextEdit
+TextInputMenuAgent
+TextInputSwitcher
+TextThumbnailExtension
+ThermalTrap
+Ticket Viewer
+Time Machine
+TimeMachineSettings
+TimeMachineSettingsIntents
+TimerIntentsExtension
+Tips
+TipsSpotlightHandler
+Touch ID & Password
+TrackpadExtension
+TrackpadIntentsExtension
+TransferResetExtension
+TransferResetIntentsExtension
+TranslationAPIExtension
+TranslationAPISupportExtension
+TranslationAppIntentsExtension
+TransparencySettingsIntents
+UIKitSystem
+USDAppIntents
+UnilogAnalytics
+UnilogTelemetryWorker
+UniversalAccessControl
+UniversalControl
+UnmountAssistantAgent
+UserNotificationCenter
+UsersGroups
+UsersGroupsIntentsExtension
+VPN
+VPNAppIntentWidgetExtension
+Ventura
+Vermillion
+VisionAppIntents
+VisionInferenceProvider
+VisualGenerationInference
+VoiceMemos
+VoiceOver
+VoiceOver Utility
+VpnSettingsIntents
+Wallpaper
+WallpaperAerialsExtension
+WallpaperAgent
+WallpaperDynamicExtension
+WallpaperGradientExtension
+WallpaperImageExtension
+WallpaperLegacyExtension
+WallpaperMacintoshExtension
+WallpaperMontereyExtension
+WallpaperSequoiaExtension
+WallpaperSettingsIntents
+WallpaperSonomaExtension
+WallpaperVenturaExtension
+WatchFaceAlert
+Weather
+WebThumbnailExtension
+Wi-Fi
+WiFiAgent
+WiFiMacSettingsIntents
+WidgetKit Simulator
+WidgetRenderer_Activities
+WindowManager
+Wireless Diagnostics
+Word of the Day
+WorkoutAlert-Mac
+WorldClockIntentsExtension
+WritingToolsAppIntentsExtension
+ZeoliteEvalExtension
+com.apple.fskit.exfat
+com.apple.fskit.ftp
+com.apple.fskit.msdos
+com.apple.mlhost.SampleWorker
+com.apple.mlhost.TelemetryWorker
+frauddefensepfl
+iCloud
+iCloud+
+iLifeSlideshows
+iOS App Installer
+iPhone Mirroring
+loginwindow
+rcd
+screencaptureui
+system_profiler
+VTDecoderXPCService
+VTEncoderXPCService
+Geekbench 7
+geekbench7
+geekbench_avx2
+geekbench_aarch64
+heaven_x64.macos
+browser_x64.macos
+PhoneCam
+com.apple.WebKit.GPU
+CursorUIViewService
+avconferenced
+iconservicesagent
+mediaanalysisd

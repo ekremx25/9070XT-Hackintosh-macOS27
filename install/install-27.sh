@@ -1,0 +1,104 @@
+#!/bin/bash
+# RDNA4 driver for macOS 27 "Golden Gate" (27.2, build 26B123) - data volume part.
+# Run on macOS 26 (Tahoe) of the SAME Mac, with RDNA4 0.1.2 installed and working there, as root:
+#   sudo ./install/install-27.sh "/Volumes/<macOS 27>" "/Volumes/<macOS 27> - Data" [--add-kext /path/Other.kext ...]
+# What it does (nothing on macOS 26 and nothing in the EFI is changed; for the EFI see install/efi-27.sh):
+#  1. links RDNA4FB + Navi48Accel (this Mac's installed macOS 26 copies) and the --add-kext ones into a new auxiliary kernel collection
+#     against the macOS 27 kernel collections FIRST; if that fails nothing is changed. NOTE: this collection REPLACES the one on the
+#     macOS 27 Data volume (a Liberator collection, e.g. NMXAudio, must be given again with --add-kext).
+#  2. Navi48Metal.bundle = this Mac's installed Metal bundle with the macOS 27 executable (payload/Navi48Metal27), sealed ad hoc.
+#  3. the shader translate service (/usr/local/navi48: translator, python, spirv-val, launchd com.navi48.translate without sandbox) and the
+#     application allow-list service (com.rdna4.apps27) on macOS 27; markers allow-root-27, n48m-noshadow; the macOS 26 shader cache as a seed.
+#  4. CoreDisplay useIOP_onAMD (written by some Liberator graphics paths) removed: our display path needs IOPresentment.
+# Backups: <Data>/Library/RDNA4-27-backup/<time>/ . Undo: install/uninstall-27.sh "<Data>".
+set -u
+die() { echo "STOP: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run with sudo"
+[ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || die "run this on macOS 26 (macOS 27's kmutil cannot link this collection)"
+[ $# -ge 2 ] || die "usage: sudo $0 \"/Volumes/<macOS 27>\" \"/Volumes/<macOS 27> - Data\" [--add-kext /path/X.kext ...]"
+SYS=${1%/}; DATA=${2%/}; shift 2
+ADD=(); while [ $# -gt 0 ]; do case "$1" in --add-kext) [ -d "${2:-}" ] || die "--add-kext needs a kext folder"; ADD+=("${2%/}"); shift 2;; *) die "unknown argument $1";; esac; done
+HERE=$(cd "$(dirname "$0")/.." && pwd); PL=$HERE/payload
+v() { /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist" 2>/dev/null; }
+bid() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null; }
+
+# --- checks
+FB=/Library/Extensions/RDNA4FB.kext; AC=/Library/Extensions/Navi48Accel.kext; SB=/Library/GPUBundles/Navi48Metal.bundle; N=/usr/local/navi48
+[ "$(v $FB)" = 0.0.60 ] && [ "$(v $AC)" = 0.0.25 ] && [ "$(v $SB)" = 286 ] || die "macOS 26 must run RDNA4 0.1.2 (RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286)"
+for f in pc-translate.py pc-translate.sh n48-translate-one n48-translate.sb spirv-val apps/n48appallow python/bin/python3; do [ -e "$N/$f" ] || die "$N/$f missing (RDNA4 0.1.2 install incomplete)"; done
+[ "$(dwarfdump --uuid "$PL/Navi48Metal27" 2>/dev/null | awk '{print $2}')" = 1BF996E6-01AE-3B18-9D91-908CB67188AF ] || die "payload/Navi48Metal27 is not the 0.1.2 macOS 27 build"
+SV="$SYS/System/Library/CoreServices/SystemVersion.plist"
+[ "$(plutil -extract ProductBuildVersion raw "$SV" 2>/dev/null)" = 26B123 ] || die "$SYS is not macOS 27.2 (26B123): the driver knows only that build"
+[ -d "$DATA/Library" ] && [ -d "$DATA/private/var" ] || die "$DATA is not a macOS Data volume"
+[ "$(diskutil info "$SYS" 2>/dev/null | sed -n 's/^ *APFS Container: *//p')" = "$(diskutil info "$DATA" 2>/dev/null | sed -n 's/^ *APFS Container: *//p')" ] || die "system and data volume are not in the same container"
+K="$SYS/System/Library"; AUX="$DATA/Library/KernelCollections/AuxiliaryKernelExtensions.kc"
+
+# --- 1. link first
+W=$(mktemp -d /private/tmp/rdna4-27.XXXXXX) || die "no work folder"; trap 'rm -rf "$W"' EXIT
+mkdir "$W/repo"; cp -RX "$FB" "$AC" "$W/repo/" || die "kext copy"
+IDS=(-b com.hackintosh.RDNA4FB -b com.navi48.accelprobe)
+# keep the other kexts of the current collection (Liberator's NMXAudio, ...): found by bundle id on the macOS 27 Data volume or in a
+# NullMoth kit on this Mac; a missing one stops the install (give it with --add-kext)
+if [ -f "$AUX" ]; then
+  while IFS= read -r id; do
+    case "$id" in com.hackintosh.RDNA4FB|com.navi48.accelprobe|"") continue;; esac
+    for k in "${ADD[@]+"${ADD[@]}"}"; do [ "$(bid "$k")" = "$id" ] && continue 2; done
+    # the macOS 27 volume's own copy wins; else the NEWEST copy in a NullMoth kit (kits keep the same version number across betas)
+    hit=""; best=0
+    while IFS= read -r c; do [ "$(bid "$c")" = "$id" ] || continue
+      case "$c" in "$DATA"/*) hit=$c; break;; esac
+      t=$(stat -f %m "$c/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$c/Contents/Info.plist" 2>/dev/null)" 2>/dev/null || echo 0)
+      [ "$t" -gt "$best" ] && { best=$t; hit=$c; }
+    done < <(find "$DATA/Library/Extensions" "$DATA/Library/NullMoth" /Library/NullMothKit -maxdepth 7 -name '*.kext' -type d 2>/dev/null)
+    [ -n "$hit" ] || die "the current collection holds $id, which was not found to link again: give it with --add-kext (nothing changed)"
+    echo "keeping $id from $hit"; ADD+=("$hit")
+  done < <(/usr/bin/kmutil inspect -A "$AUX" 2>/dev/null | awk -F'\t' '/^(com|org|as|net|io)\./{print $1}')
+fi
+for k in "${ADD[@]+"${ADD[@]}"}"; do cp -RX "$k" "$W/repo/" || die "copy $k"; IDS+=(-b "$(bid "$k")"); done
+chown -R root:wheel "$W/repo"; chmod -R go-w "$W/repo"
+/usr/bin/kmutil create -n aux --allow-missing-kdk --kernel "$K/Kernels/kernel" -B "$K/KernelCollections/BootKernelExtensions.kc" \
+  -S "$K/KernelCollections/SystemKernelExtensions.kc" --repository "$W/repo" --explicit-only "${IDS[@]}" -A "$W/aux.kc" > "$W/kmutil.log" 2>&1 \
+  || { tail -n 15 "$W/kmutil.log"; die "the kexts did not link against macOS 27: nothing changed"; }
+/usr/bin/kmutil inspect -A "$W/aux.kc" 2>/dev/null | grep -E '^(com|org|as)\.' || true
+# Metal bundle
+/usr/bin/ditto "$SB" "$W/Navi48Metal.bundle" && cp "$PL/Navi48Metal27" "$W/Navi48Metal.bundle/Contents/MacOS/Navi48Metal" || die "Metal bundle"
+chown -R root:wheel "$W/Navi48Metal.bundle"; xattr -cr "$W/Navi48Metal.bundle"
+/usr/bin/codesign --force --sign - "$W/Navi48Metal.bundle" >/dev/null 2>&1 && /usr/bin/codesign --verify "$W/Navi48Metal.bundle" || die "Metal bundle did not seal: nothing changed"
+
+# --- 2. backup
+BK="$DATA/Library/RDNA4-27-backup/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$BK" || die "backup folder"
+[ -f "$AUX" ] && cp -p "$AUX" "$BK/AuxiliaryKernelExtensions.kc"
+G="$DATA/Library/GPUBundles"; [ -d "$G/Navi48Metal.bundle" ] && /usr/bin/ditto "$G/Navi48Metal.bundle" "$BK/Navi48Metal.bundle"
+[ -d "$DATA/usr/local/navi48" ] && /usr/bin/ditto "$DATA/usr/local/navi48" "$BK/navi48"
+for p in com.navi48.translate.plist com.rdna4.apps27.plist; do [ -f "$DATA/Library/LaunchDaemons/$p" ] && cp -p "$DATA/Library/LaunchDaemons/$p" "$BK/"; done
+CD="$DATA/Library/Preferences/com.apple.CoreDisplay.plist"; [ -f "$CD" ] && cp -p "$CD" "$BK/"
+echo "backup: $BK"
+
+# markers that exist now (uninstall keeps them)
+for m in "$DATA/Library/Application Support/Navi48/allow-root-27" "$DATA/private/var/tmp/n48m-noshadow"; do [ -e "$m" ] && echo "$m" >> "$BK/markers.txt"; done
+
+# --- 3. place
+mkdir -p "$DATA/Library/KernelCollections"
+cp -X "$W/aux.kc" "$AUX.new" && chown root:wheel "$AUX.new" && chmod 744 "$AUX.new" && mv -f "$AUX.new" "$AUX" || die "aux collection (backup: $BK)"
+mkdir -p "$G"; rm -rf "$G/Navi48Metal.bundle.new" && /usr/bin/ditto "$W/Navi48Metal.bundle" "$G/Navi48Metal.bundle.new" && rm -rf "$G/Navi48Metal.bundle" && mv "$G/Navi48Metal.bundle.new" "$G/Navi48Metal.bundle" || die "Metal bundle (backup: $BK)"
+for m in Navi48Metal.metal4-family Navi48Metal.metal4-on; do : > "$G/$m"; chown root:wheel "$G/$m"; chmod 644 "$G/$m"; done
+mkdir -p "$DATA/Library/Application Support/Navi48"; : > "$DATA/Library/Application Support/Navi48/allow-root-27"; chown root:wheel "$DATA/Library/Application Support/Navi48/allow-root-27"
+T="$DATA/usr/local/navi48"; mkdir -p "$T/apps"
+for f in pc-translate.py pc-translate.sh n48-translate-one n48-translate.sb spirv-val; do cp -p "$N/$f" "$T/$f" || die "copy $f"; done
+cp -p "$N/apps/n48appallow" "$T/apps/"; rm -rf "$T/python"; /usr/bin/ditto "$N/python" "$T/python" || die "copy python"
+cp "$G/Navi48Metal.bundle/Contents/Resources/libn48xlate.dylib" "$T/libn48xlate.dylib"; chmod 755 "$T/libn48xlate.dylib"
+cp "$HERE/apps27/n48apps27.sh" "$HERE/apps27/names27.txt" "$T/apps/"; chmod 755 "$T/apps/n48apps27.sh"
+chown -R root:wheel "$T"
+LD="$DATA/Library/LaunchDaemons"; mkdir -p "$LD"
+cp "$HERE/services/com.navi48.translate.plist" "$HERE/apps27/com.rdna4.apps27.plist" "$LD/" && chown root:wheel "$LD/com.navi48.translate.plist" "$LD/com.rdna4.apps27.plist" && chmod 644 "$LD/com.navi48.translate.plist" "$LD/com.rdna4.apps27.plist" || die "launchd files"
+V="$DATA/private/var/tmp"; mkdir -p "$V/n48m-spv" "$V/n48m-translate-state"
+[ -d /private/var/tmp/n48m-spv ] && cp -Rn /private/var/tmp/n48m-spv/. "$V/n48m-spv/" 2>/dev/null
+chown -R nobody:wheel "$V/n48m-spv" "$V/n48m-translate-state"; : > "$V/n48m-noshadow"; chown root:wheel "$V/n48m-noshadow"
+[ -f "$CD" ] && /usr/libexec/PlistBuddy -c 'Delete :useIOP_onAMD' "$CD" >/dev/null 2>&1 && echo "CoreDisplay useIOP_onAMD removed"
+echo "installed: aux collection $(stat -f %z "$AUX") bytes, Metal $(v "$G/Navi48Metal.bundle") (macOS 27 build), services translate + apps27"
+# the kit stays on this Mac for the keeper (com.rdna4.keep27 re-applies the driver when something replaced it on macOS 27)
+KIT="/Library/Application Support/RDNA4-27"; mkdir -p "$KIT"
+if [ "$HERE" != "$KIT/kit" ]; then rm -rf "$KIT/kit.new" && /usr/bin/ditto "$HERE" "$KIT/kit.new" && rm -rf "$KIT/kit" && mv "$KIT/kit.new" "$KIT/kit"; fi
+vu() { diskutil info "$1" 2>/dev/null | sed -n 's/^ *Volume UUID: *//p'; }
+printf 'SYS_UUID=%s\nDATA_UUID=%s\n' "$(vu "$SYS")" "$(vu "$DATA")" > "$KIT/state"
+echo "next: the EFI part (install/efi-27.sh), then boot macOS 27"
