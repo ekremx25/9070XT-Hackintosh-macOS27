@@ -19,3 +19,5 @@ LG="$DATA/Library/NullMoth/bringup/lw-gate.sh"
 [ -f "$LG" ] && grep -q '# RDNA4: our Metal device' "$LG" && /usr/bin/python3 -I -c 'import sys,re;p=sys.argv[1];s=open(p).read();open(p,"w").write(re.sub(r"start_loginwindow\(\) \{ export N48M_ALLOW=1;[^\n]*",lambda m:"start_loginwindow() { exec \"$LW\" \"$@\"; }",s))' "$LG" && echo "lw-gate.sh: stock line back"
 rm -rf "$DATA/Library/RDNA4"; rm -f "$LD/com.rdna4.fix27.plist"   # the macOS 27 helper
 echo "done (the EFI part is undone with install/efi-27.sh --undo <EFI>)"
+echo "the video plug-in on the macOS 27 system volume stays (only macOS 27 can write there); on macOS 27, if wanted:"
+echo "  sudo mount -uw / && sudo rm -rf /System/Library/Video/Plug-Ins/Navi48AV1Decoder.bundle"

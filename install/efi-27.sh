@@ -3,12 +3,16 @@
 #   sudo ./install/efi-27.sh /Volumes/EFI            add / update
 #   sudo ./install/efi-27.sh /Volumes/EFI --undo     put back the config.plist and kext from before the first run
 # What it does in EFI/OC:
-#  - Kexts/Navi48Bringup27.kext = payload/Navi48Bringup27.kext (kernel 0.1.158: the same binary as macOS 26's Navi48Bringup.kext, its
-#    Info.plist without the two Apple AMD personalities that macOS 27 does not have)
+#  - Kexts/Navi48Bringup27.kext = payload/Navi48Bringup27.kext (kernel 0.1.160 = macOS 26's 0.1.158 + patches/kernel-0.1.158-to-0.1.160.patch:
+#    on macOS 27 the switches it needs are the driver's defaults and the text switches are read from boot-args too; its Info.plist without
+#    the two Apple AMD personalities macOS 27 does not have)
 #  - config.plist Kernel > Add: an entry for Navi48Bringup27.kext with MinKernel 27.0.0; the macOS 26 Navi48Bringup.kext entry gets
 #    MaxKernel 26.99.99 if it has none (only one of the two may load)
-#  - boot-args: the switches macOS 27 cannot read from NVRAM at start: navi48-nativeboot=1 navi48-dp2boot=1 navi48-bootrates=1
-#    navi48-dp2idle=1 navi48-dp2hidpi=1 navi48-dp2hdmi=1 navi48-surfalign=1 (missing ones are added, nothing is removed)
+#  - boot-args: since 0.1.160 the driver needs none on macOS 27 (navi48-nativeboot=1 navi48-dp2boot=1 navi48-bootrates=1 navi48-dp2idle=1
+#    navi48-dp2hidpi=1 navi48-dp2hdmi=1 navi48-surfalign=1 navi48-vcnrt=2 are its defaults there; entries an older kit wrote stay and do
+#    no harm, and an entry of the same name still wins, e.g. navi48-nativeboot=0). Only the owner's own settings are copied from this
+#    Mac's macOS 26 NVRAM, which macOS 27 cannot read at start: navi48-fan-zero / navi48-fan-curve (the fan setting; with none the
+#    driver keeps the card's own fan policy) and navi48-vcnrt when it is not 2 (an old value of the same name is replaced)
 # Backups next to the files: config.plist.rdna4-27-orig + Kexts/Navi48Bringup27.kext.rdna4-27-orig (before the first run; --undo goes
 # back to them), config.plist.rdna4-27-last (before the newest run).
 set -u
@@ -23,7 +27,7 @@ if [ "${2:-}" = --undo ]; then   # back to the state before the FIRST run (the k
   rm -rf "$C.rdna4-27-orig" "$T.rdna4-27-orig"; exit 0
 fi
 HERE=$(cd "$(dirname "$0")/.." && pwd); NK=$HERE/payload/Navi48Bringup27.kext
-[ "$($P -c 'Print :CFBundleVersion' "$NK/Contents/Info.plist")" = 0.1.158 ] || die "payload kext is not 0.1.158"
+[ "$($P -c 'Print :CFBundleVersion' "$NK/Contents/Info.plist")" = 0.1.160 ] || die "payload kext is not 0.1.160"
 plutil -lint -s "$C" || die "config.plist is not valid"
 if [ ! -f "$C.rdna4-27-orig" ]; then cp -p "$C" "$C.rdna4-27-orig" || die "backup"; [ -d "$T" ] && { cp -R "$T" "$T.rdna4-27-orig" || die "kext backup"; }; fi
 cp -p "$C" "$C.rdna4-27-last" || die "backup"
@@ -40,9 +44,14 @@ if [ -z "$n27" ]; then
   echo "config entry $i added (MinKernel 27.0.0)"
 else $P -c "Set :Kernel:Add:$n27:Enabled true" -c "Set :Kernel:Add:$n27:MinKernel 27.0.0" "$C"; echo "config entry $n27 kept, enabled"; fi
 ba=$($P -c "Print :NVRAM:Add:$G:boot-args" "$C" 2>/dev/null) || ba=""
-for a in navi48-nativeboot=1 navi48-dp2boot=1 navi48-bootrates=1 navi48-dp2idle=1 navi48-dp2hidpi=1 navi48-dp2hdmi=1 navi48-surfalign=1; do
-  case " $ba " in *" ${a%%=*}="*) ;; *) ba="$ba $a";; esac; done
-ba=$(echo "$ba" | sed 's/^ *//'); $P -c "Set :NVRAM:Add:$G:boot-args $ba" "$C" 2>/dev/null || $P -c "Add :NVRAM:Add:$G:boot-args string $ba" "$C"
+# macOS 26's NVRAM values of the owner's settings macOS 27 reads from boot-args (same list in keep27.sh): only a value NVRAM holds is
+# written; navi48-vcnrt=2 is the driver's default on macOS 27 and is left out
+for n in navi48-vcnrt navi48-fan-zero navi48-fan-curve; do
+  val=$(nvram "$n" 2>/dev/null | cut -f2-)
+  case "$val" in ""|*[!A-Za-z0-9:,._-]*) continue;; esac
+  ba=$(echo " $ba " | sed -E "s/ $n=[^ ]*//g"); [ "$n=$val" = navi48-vcnrt=2 ] || ba="$ba $n=$val"
+done
+ba=$(echo "$ba" | tr -s ' ' | sed 's/^ *//; s/ *$//'); $P -c "Set :NVRAM:Add:$G:boot-args $ba" "$C" 2>/dev/null || $P -c "Add :NVRAM:Add:$G:boot-args string $ba" "$C"
 plutil -lint -s "$C" || { cp -p "$C.rdna4-27-last" "$C"; die "config.plist became invalid: the backup was put back"; }
 echo "boot-args: $ba"
 echo "done (original: $C.rdna4-27-orig)"

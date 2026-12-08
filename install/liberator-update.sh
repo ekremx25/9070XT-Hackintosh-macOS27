@@ -8,7 +8,7 @@
 #  2. Liberator's own kexts in the EFI that boots macOS 27 replaced by the kit's when they differ (only the a2x / platform ones that
 #     are already there; Lilu, Bluetooth, NVIDIA and every other kext are left alone; old copies in EFI/RDNA4-pre-<kit>)
 #  3. install-27.sh again: the auxiliary collection linked with the kit's NMXAudio (audio driver) + RDNA4FB + Navi48Accel, the
-#     lw-gate line, Metal bundle, services; then efi-27.sh (our EFI entry + boot-args, unchanged when already there)
+#     lw-gate line, Metal bundle, services; then efi-27.sh (our EFI entry + the owner's fan setting in the boot-args, unchanged when already there)
 # The kit's OpenCore config changes are NOT applied: check the release notes; Beta 8 -> Beta 9 had none.
 # Backups: <Data>/Library/RDNA4-27-backup-liberator/<kit>-<time>/ (bringup folder), Liberator's own run backup, install-27's backup.
 set -u

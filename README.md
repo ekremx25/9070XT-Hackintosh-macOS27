@@ -2,7 +2,20 @@
 
 The RDNA4 driver ([9070XT-9060XT-Hackintosh-macOS](https://github.com/ekremx25/9070XT-9060XT-Hackintosh-macOS), release 0.1.2)
 on **macOS 27.2 (build 26B123)** on an x86 PC, on top of [NullMoth Liberator](https://github.com/nullmoth/liberator) Beta 8 / Beta 9.
-Metal, 4K at 160 Hz and a second monitor at 165 Hz work; HDR, VRR and rotation are in the driver but not yet tried on macOS 27.
+Metal, 4K at 160 Hz and a second monitor at 165 Hz work, and **Safari / browser AV1 and VP9 video (YouTube, also live) decode on
+the card**; HDR, VRR and rotation are in the driver but not yet tried on macOS 27.
+
+> **New (kernel 0.1.160):** the macOS 27 settings are inside the driver. The seven display switches and `navi48-vcnrt=2` are its
+> defaults on macOS 27, so the installer writes no switches to the boot-args any more (an entry of the same name still wins, e.g.
+> `navi48-nativeboot=0`). With no fan setting the driver only reads the fan tables and keeps the card's own fan policy (on the card
+> whose tables it knows exactly; other cards still need a fan setting), so the boot 160 Hz round and the video engine work with no
+> setting at all. Your own fan setting (`navi48-fan-zero` / `navi48-fan-curve` in macOS 26's NVRAM) is still copied into the boot-args.
+>
+> **Since 0.1.159:** YouTube VP9 / AV1 in Safari on the card (the GPU process of Safari at about 5 % of a core with a 4K stream,
+> was a full core), and the display comes up right at boot without switching HiDPI off and on. Cause: macOS 27's kernel cannot read
+> NVRAM at start, so the fan setting and `navi48-vcnrt` of macOS 26 were lost there; without a fan policy the boot 160 Hz round
+> stopped, and without that round the video engine stayed off. Already installed: update the kit and run
+> **RDNA4 macOS 27 Install → Install / repair** on macOS 26 once (or `sudo install/install-27.sh …` and `sudo install/efi-27.sh …`).
 
 ![macOS 27 with an RX 9070 XT](docs/macos27-rx9070xt.jpg)
 
@@ -24,11 +37,14 @@ Metal, 4K at 160 Hz and a second monitor at 165 Hz work; HDR, VRR and rotation a
 2. Open the DMG, run **RDNA4 macOS 27 Install**, check the disk and EFI it found, click **Install**, enter your password.
 3. Restart and boot macOS 27 from the boot menu.
 
-What it does: kernel driver 0.1.158 into the EFI (`Navi48Bringup27.kext`, MinKernel 27.0.0; macOS 26's entry gets MaxKernel 26.99.99)
-plus the boot-args macOS 27 needs (`navi48-nativeboot=1 navi48-dp2boot=1 navi48-bootrates=1 navi48-dp2idle=1 navi48-dp2hidpi=1
-navi48-dp2hdmi=1 navi48-surfalign=1`); RDNA4FB 0.0.60 + Navi48Accel 0.0.25 linked into macOS 27's auxiliary kernel collection
-(kexts already in that collection, e.g. Liberator's NMXAudio, are linked again); the Metal 286 bundle with its macOS 27 executable;
-the shader translate service and the application allow-list service on macOS 27. Everything replaced is backed up.
+What it does: kernel driver 0.1.160 into the EFI (`Navi48Bringup27.kext`, MinKernel 27.0.0; macOS 26's entry gets MaxKernel 26.99.99;
+the switches macOS 27 needs are the driver's defaults, no boot-args are written for them) plus your own macOS 26 fan setting in the
+boot-args (`navi48-fan-zero`, `navi48-fan-curve`, and `navi48-vcnrt` when it is not 2: change them on macOS 26 with `sudo nvram …`
+and the keeper copies them again); RDNA4FB 0.0.60 + Navi48Accel 0.0.25 linked into macOS 27's
+auxiliary kernel collection (kexts already in that collection, e.g. Liberator's NMXAudio, are linked again); the Metal 286 bundle with
+its macOS 27 executable; the shader translate service and the application allow-list service on macOS 27; the video plug-in
+(`Navi48AV1Decoder.bundle`, your macOS 26 copy), which the macOS 27 helper puts on the system volume at the first boot (quit and open
+Safari once after that). Everything replaced is backed up.
 
 **Liberator updates (e.g. Beta 8 → Beta 9): just update Liberator, nothing else to do.**
 - **On macOS 27** (Liberator's own app → Install → restart): Liberator's update replaces the kernel collection and with it the RDNA4
@@ -45,12 +61,12 @@ Keeper off: `sudo touch "/Library/Application Support/RDNA4-27/keeper-off"`.
 
 **Uninstall:** run the installer again and click **Uninstall** (puts back the EFI and macOS 27 files from before the first install).
 
-**Known limits:** no hardware video decoding on macOS 27 yet (videos decode on the CPU); the boot guard of macOS 26 does not exist
+**Known limits:** H.264 / HEVC hardware decoding is not on macOS 27 yet (AV1 and VP9 are; H.264 / HEVC decode on the CPU); the boot guard of macOS 26 does not exist
 there, so the card runs with the firmware's clock settings; Setup Assistant stopped once at the account step on a fresh macOS 27 here; Bluetooth and Wi-Fi depend on your own drivers.
 
 **By hand:** `install/install-27.sh`, `install/efi-27.sh`, `install/uninstall-27.sh` (run with sudo on macOS 26; usage in each file).
-Source: the kernel driver is the macOS 26 source at 0.1.158 (one binary for both; macOS 27 build of Info.plist without the two Apple
-AMD personalities); the Metal executable is the 0.1.2 Metal source plus `patches/metal-286-macos27.patch`.
+Source: the kernel driver is the macOS 26 source at 0.1.158 plus `patches/kernel-0.1.158-to-0.1.160.patch` (macOS 27 only: its switches
+as driver defaults, the firmware's fan policy kept when there is no fan setting, text switches read from boot-args; Info.plist without the two Apple AMD personalities); the Metal executable is the 0.1.2 Metal source plus `patches/metal-286-macos27.patch`.
 
 ### Türkçe
 **Gerekenler:** bu PC'de **RDNA4 0.1.2** kurulu ve çalışan macOS 26 (kurucu orada çalışır); **NullMoth Liberator Beta 8 veya Beta 9** ile kurulmuş
@@ -60,6 +76,19 @@ macOS 27'yi güncellemeyin.
 **Kurulum (tek tık):** macOS 26'yı açın, macOS 27 ve Data birimleri bağlı olsun (Disk İzlencesi). DMG'deki **RDNA4 macOS 27 Install**
 uygulamasını açın, bulduğu diski ve EFI'yi kontrol edin, **Install**'a basın, parolanızı girin. Yeniden başlatıp açılış menüsünden
 macOS 27'yi seçin. Değiştirilen her şey yedeklenir.
+
+**Yeni (çekirdek 0.1.160):** macOS 27 ayarları artık sürücünün içinde. Yedi ekran anahtarı ve `navi48-vcnrt=2` macOS 27'de sürücünün
+varsayılanıdır; kurucu boot-args'a anahtar yazmaz (aynı adlı bir boot-args girdisi yine önceliklidir, ör. `navi48-nativeboot=0`). Fan
+ayarı yoksa sürücü fan tablolarını yalnızca okur ve kartın kendi fan düzenini korur (tablolarını tam tanıdığı kartta; diğer kartlarda
+fan ayarı hâlâ gerekir); böylece açılıştaki 160 Hz turu ve video motoru hiçbir ayar olmadan çalışır. Kendi fan ayarınız (macOS 26
+NVRAM'ındaki `navi48-fan-zero` / `navi48-fan-curve`) yine boot-args'a kopyalanır.
+
+**0.1.159'dan beri:** Safari'de YouTube VP9 / AV1 videosu ekran kartında çözülür (4K yayında Safari'nin GPU süreci tam bir
+çekirdekten ~%5'e iner) ve açılışta görüntü HiDPI'ı kapatıp açmadan düzgün gelir. Sebep: macOS 27 çekirdeği açılışta NVRAM'ı okuyamıyor;
+macOS 26'daki fan ayarı (`navi48-fan-zero` / `navi48-fan-curve`) ve `navi48-vcnrt` orada kayboluyordu, fan ayarı olmayınca açılıştaki
+160 Hz turu duruyor, o tur olmayınca da video motoru kapalı kalıyordu. Fan ayarını macOS 26'da `sudo nvram …` ile değiştirirseniz bekçi boot-args'a yeniden kopyalar; video eklentisini (`Navi48AV1Decoder.bundle`)
+macOS 27'deki yardımcı ilk açılışta sistem diskine koyar, sonra Safari'yi bir kez kapatıp açın. Kurulu olanlar: kiti güncelleyip
+macOS 26'da **RDNA4 macOS 27 Install → Install / repair**'i bir kez çalıştırın.
 
 **Liberator güncellemesi (ör. Beta 8 → Beta 9): sadece Liberator'ı güncelleyin, başka bir şey yapmanız gerekmez.**
 - **macOS 27'de** (Liberator uygulaması → Install → yeniden başlat): güncelleme çekirdek koleksiyonunu değiştirir ve RDNA4 sürücüsü düşer.
@@ -73,7 +102,7 @@ macOS 27'yi seçin. Değiştirilen her şey yedeklenir.
 
 macOS 27'nin kendisi başka bir sürüme güncellendiyse hiçbir şey değişmez ve uyarı verilir: o sürüm için bu depodan yeni paket gerekir. Bekçiyi kapatmak: `sudo touch "/Library/Application Support/RDNA4-27/keeper-off"`.
 
-**Kaldırma:** kurucuyu yeniden açıp **Uninstall**'a basın. **Sınırlar:** macOS 27'de donanım video çözme henüz yok; macOS 26'daki açılış
+**Kaldırma:** kurucuyu yeniden açıp **Uninstall**'a basın. **Sınırlar:** macOS 27'de H.264 / HEVC donanım çözme henüz yok (AV1 ve VP9 var); macOS 26'daki açılış
 bekçisi orada yok; yeni kurulumda Kurulum Yardımcısı burada bir kez hesap adımında durdu; HDR, VRR ve döndürme 27'de henüz denenmedi; Bluetooth / Wi-Fi kendi sürücülerinize bağlı.
 
 ### 中文
@@ -83,12 +112,22 @@ bekçisi orada yok; yeni kurulumda Kurulum Yardımcısı burada bir kez hesap ad
 **安装（一键）：** 启动 macOS 26，确保 macOS 27 卷及其 Data 卷已装载（磁盘工具）。打开 DMG 中的 **RDNA4 macOS 27 Install**，确认找到的
 磁盘和 EFI，点击 **Install** 并输入密码。重启后从启动菜单选择 macOS 27。所有被替换的文件都会备份。
 
+**新增（内核 0.1.160）：** macOS 27 所需的设置已内置于驱动。七个显示开关和 `navi48-vcnrt=2` 在 macOS 27 上是驱动的默认值，安装程序不再向
+boot-args 写入开关（同名的 boot-args 条目仍然优先，例如 `navi48-nativeboot=0`）。没有风扇设置时，驱动只读取风扇表并保留显卡自身的风扇策略
+（仅限驱动完全识别其风扇表的显卡，其他显卡仍需风扇设置），因此开机 160 Hz 流程和视频引擎无需任何设置即可工作。您自己的风扇设置
+（macOS 26 NVRAM 中的 `navi48-fan-zero` / `navi48-fan-curve`）仍会复制到 boot-args。
+
+**自 0.1.159 起：** Safari 中 YouTube 的 VP9 / AV1 视频由显卡解码（4K 直播时 Safari 的 GPU 进程约占一个核心的 5%，之前是整个核心），
+开机画面无需切换 HiDPI 即正常。原因：macOS 27 内核启动时读不到 NVRAM，macOS 26 的风扇设置（`navi48-fan-zero` / `navi48-fan-curve`）和
+`navi48-vcnrt` 因此丢失；没有风扇设置，开机 160 Hz 流程会中止，视频引擎也就不会开启。视频插件（`Navi48AV1Decoder.bundle`）由 macOS 27 上的助手在首次启动时放到系统卷，之后请退出并重新打开一次 Safari。
+已安装的用户：更新套件后在 macOS 26 上运行一次 **RDNA4 macOS 27 Install → Install / repair**。
+
 **Liberator 更新（例如 Beta 8 → Beta 9）：只需更新 Liberator，无需其他操作。**
 - **在 macOS 27 上**（Liberator 应用 → Install → 重启）：更新会替换内核集合，RDNA4 驱动随之丢失。下次启动时 macOS 27 上的 RDNA4 助手（`com.rdna4.fix27`）会重新链接驱动并**自动重启一次**（在此之前屏幕可能是黑的；如出现启动菜单请选择 macOS 27）。不需要 macOS 26。
 - **在 macOS 26 上**：有新的 Liberator 时会弹出窗口询问 **Update?**，点一下即可下载、校验并连同驱动一起安装到 macOS 27。会改变 OpenCore 设置或 macOS 27 版本的更新会被拒绝并提示：需要本仓库的新包。
 - 启动 macOS 26 后请等待一分钟再重启进入 macOS 27。
 
-**卸载：** 再次运行安装程序并点击 **Uninstall**。**限制：** macOS 27 上暂无硬件视频解码；没有 macOS 26 的启动守护；全新安装时设置助理曾在
+**卸载：** 再次运行安装程序并点击 **Uninstall**。**限制：** macOS 27 上暂无 H.264 / HEVC 硬件解码（AV1 和 VP9 已支持）；没有 macOS 26 的启动守护；全新安装时设置助理曾在
 账户步骤停住一次；HDR、VRR 和旋转尚未在 macOS 27 上测试；蓝牙 / Wi-Fi 取决于你自己的驱动。
 
 ### License

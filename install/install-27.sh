@@ -11,6 +11,9 @@
 #     application allow-list service (com.rdna4.apps27) on macOS 27; markers allow-root-27, n48m-noshadow; the macOS 26 shader cache as a seed.
 #  4. CoreDisplay useIOP_onAMD (written by some Liberator graphics paths) removed: our display path needs IOPresentment.
 #  5. Liberator's lw-gate.sh gets one line: N48M_ALLOW=1 for loginwindow and the apps of the session (stock copy in the backup).
+#  6. the macOS 27 helper com.rdna4.fix27 (/Library/RDNA4/k): at every boot of macOS 27 it puts the video plug-in (this Mac's macOS 26
+#     Navi48AV1Decoder.bundle: Safari / browser AV1 + VP9 on the card) on the system volume and, after a Liberator update made on
+#     macOS 27, links the driver again with a private copy of this Mac's Tahoe kmutil.
 # Backups: <Data>/Library/RDNA4-27-backup/<time>/ . Undo: install/uninstall-27.sh "<Data>".
 set -u
 die() { echo "STOP: $*" >&2; exit 1; }
@@ -114,6 +117,14 @@ fi
 # --- 6. the macOS 27 helper (com.rdna4.fix27): after a Liberator update made ON macOS 27 it links the driver again without macOS 26.
 # macOS 27's kmutil cannot build an Intel collection, so it gets a private copy of THIS Mac's Tahoe kmutil + collection builder (made the way
 # Liberator does it on macOS 27, with Liberator's own ggmacho tool from its kit on this Mac).
+# The helper always gets its folder, its script and the video plug-in (this Mac's macOS 26 copy, RDNA4 0.1.2: Safari / browser AV1 + VP9
+# on the card); it puts the plug-in on the macOS 27 system volume at its first boot. The link tool below is made only when it can be.
+HK="$DATA/Library/RDNA4/k"; mkdir -p "$HK"; cp -f "$HERE/install/fix27.sh" "$HK/fix27.sh"
+VP=/System/Library/Video/Plug-Ins/Navi48AV1Decoder.bundle
+if [ -f "$VP/Contents/MacOS/Navi48AV1Decoder" ]; then rm -rf "$HK/Navi48AV1Decoder.bundle" && /usr/bin/ditto "$VP" "$HK/Navi48AV1Decoder.bundle" && echo "video plug-in $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VP/Contents/Info.plist" 2>/dev/null) kept for macOS 27"
+else echo "WARNING: no $VP on this macOS 26 (RDNA4 0.1.2 AV1 part not installed): videos on macOS 27 decode on the CPU"; fi
+chown -R root:wheel "$DATA/Library/RDNA4"; chmod 755 "$DATA/Library/RDNA4" "$HK" "$HK/fix27.sh"
+cp "$HERE/services/com.rdna4.fix27.plist" "$LD/" && chown root:wheel "$LD/com.rdna4.fix27.plist" && chmod 644 "$LD/com.rdna4.fix27.plist"
 GG=""; for g in /Library/NullMoth/v3-kit/driver_apple/ggmacho /Library/NullMothKit/*/driver_apple/ggmacho; do [ -x "$g" ] && { [ -z "$GG" ] || [ "$g" -nt "$GG" ]; } && GG=$g; done
 DC=""; for c in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64 /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64h; do [ -f "$c" ] && { DC=$c; break; }; done
 if [ -n "$GG" ] && [ -n "$DC" ]; then
@@ -121,12 +132,10 @@ if [ -n "$GG" ] && [ -n "$DC" ]; then
   if "$GG" rebuild "$DC" /usr/lib/libKernelCollectionBuilder.dylib "$KT/kcb.dylib" >/dev/null && "$GG" relink /usr/bin/kmutil "$KT/kmutil" /usr/lib/libKernelCollectionBuilder.dylib /Library/RDNA4/k/kcb.dylib >/dev/null; then
     codesign -d --entitlements - --xml /usr/bin/kmutil > "$KT/ents.plist" 2>/dev/null
     codesign -f -s - "$KT/kcb.dylib" >/dev/null 2>&1 && codesign -f -s - --entitlements "$KT/ents.plist" "$KT/kmutil" >/dev/null 2>&1
-    HK="$DATA/Library/RDNA4/k"; mkdir -p "$HK"
     for x in kmutil kcb.dylib; do cp -f "$KT/$x" "$HK/$x"; done
-    rm -rf "$HK/RDNA4FB.kext" "$HK/Navi48Accel.kext"; cp -RX "$FB" "$AC" "$HK/"; cp -f "$HERE/install/fix27.sh" "$HK/fix27.sh"
+    rm -rf "$HK/RDNA4FB.kext" "$HK/Navi48Accel.kext"; cp -RX "$FB" "$AC" "$HK/"
     rm -rf "${HK:?}/extra"; mkdir "$HK/extra"; for k in "${ADD[@]+"${ADD[@]}"}"; do cp -RX "$k" "$HK/extra/"; done   # NMXAudio...: fix27 links them again
-    chown -R root:wheel "$DATA/Library/RDNA4"; chmod 755 "$DATA/Library/RDNA4" "$HK" "$HK/kmutil" "$HK/fix27.sh"
-    cp "$HERE/services/com.rdna4.fix27.plist" "$LD/" && chown root:wheel "$LD/com.rdna4.fix27.plist" && chmod 644 "$LD/com.rdna4.fix27.plist"
+    chown -R root:wheel "$DATA/Library/RDNA4"; chmod 755 "$HK/kmutil"
     echo "macOS 27 helper com.rdna4.fix27 set up (link tools from this Mac's Tahoe, $(basename "$DC"))"
   else echo "WARNING: the macOS 27 helper was not set up (ggmacho failed): after a Liberator update made on macOS 27, boot macOS 26 once"; fi
 else echo "WARNING: the macOS 27 helper was not set up (no Liberator kit with ggmacho on this Mac): after a Liberator update made on macOS 27, boot macOS 26 once"; fi

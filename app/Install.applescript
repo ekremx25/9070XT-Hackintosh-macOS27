@@ -34,7 +34,7 @@ on run
 		return
 	end if
 	set msg to "macOS 27: " & sysV & return & "EFI that boots it: " & esp & " (" & (item 4 of f) & ")" & return & return & ¬
-		"Install: kernel 0.1.158, RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286 (macOS 27 build), shader + app services, and a keeper on this Mac that puts the driver back if a Liberator update replaces it." & return & return & ¬
+		"Install: kernel 0.1.160, RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286 (macOS 27 build), shader + app services, the video plug-in (Safari AV1 / VP9 on the card), and a keeper on this Mac that puts the driver back if a Liberator update replaces it." & return & return & ¬
 		"Update Liberator: Liberator's new system package and EFI kexts, then the RDNA4 driver again (instead of Liberator's own Install on macOS 27, which removes the driver)." & return & return & "Everything replaced is backed up. macOS 26 itself is not changed."
 	set opts to {"Install / repair RDNA4 on macOS 27", "Update Liberator on macOS 27 (choose its kit .tar.gz)", "Uninstall RDNA4 from macOS 27"}
 	set c to choose from list opts with title "RDNA4 macOS 27" with prompt msg default items {item 1 of opts}

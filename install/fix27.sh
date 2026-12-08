@@ -4,7 +4,7 @@
 # driver (RDNA4FB + Navi48Accel) is linked into a new one together with the other non-Apple kexts that were there (NMXAudio...),
 # with the private copy of Tahoe's kmutil in /Library/RDNA4/k (made by install-27.sh on macOS 26: macOS 27's own kmutil cannot
 # build an Intel collection), and the Mac restarts ONCE. Also puts back the lw-gate N48M_ALLOW line and removes CoreDisplay
-# useIOP_onAMD when Liberator wrote them again. Off: touch /Library/RDNA4/k/off. Test (relink + restart once): touch /Library/RDNA4/k/test-relink. Log: /Library/Logs/RDNA4-fix27.log
+# useIOP_onAMD when Liberator wrote them again, and puts the video plug-in (Safari AV1 / VP9 on the card) on the system volume. Off: touch /Library/RDNA4/k/off. Test (relink + restart once): touch /Library/RDNA4/k/test-relink. Log: /Library/Logs/RDNA4-fix27.log
 set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 D=/Library/RDNA4/k; L=/Library/Logs/RDNA4-fix27.log
@@ -25,15 +25,28 @@ fi
 CD=/Library/Preferences/com.apple.CoreDisplay.plist
 [ -f "$CD" ] && /usr/libexec/PlistBuddy -c 'Print :useIOP_onAMD' "$CD" >/dev/null 2>&1 && /usr/libexec/PlistBuddy -c 'Delete :useIOP_onAMD' "$CD" && { echo "CoreDisplay useIOP_onAMD removed"; reboot=1; }
 
+# --- the VideoToolbox plug-in (Safari / browser AV1 + VP9 on the card): install-27.sh left macOS 26's copy in $D. It belongs on the
+# system volume, which only macOS 27 itself can write (Liberator disables authenticated-root: mount -uw /). A Liberator update may
+# remove it: put back when missing or different. No restart: quit and open Safari.
+VP=/System/Library/Video/Plug-Ins/Navi48AV1Decoder.bundle; VS="$D/Navi48AV1Decoder.bundle"
+if [ -f "$VS/Contents/MacOS/Navi48AV1Decoder" ] && ! cmp -s "$VS/Contents/MacOS/Navi48AV1Decoder" "$VP/Contents/MacOS/Navi48AV1Decoder"; then
+  if mount -uw / 2>/dev/null && rm -rf "$VP.new" && /usr/bin/ditto "$VS" "$VP.new" && chown -R root:wheel "$VP.new" && rm -rf "$VP" && mv "$VP.new" "$VP"; then
+    echo "video plug-in placed: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VP/Contents/Info.plist" 2>/dev/null)"
+  else rm -rf "$VP.new"; echo "WARNING: video plug-in not placed (system volume not writable?): videos decode on the CPU"; fi
+fi
+
 # --- the auxiliary collection
 AUX=/Library/KernelCollections/AuxiliaryKernelExtensions.kc; KM="$D/kmutil"
+nokm=0; [ -x "$KM" ] || { echo "no link tool in $D (install-27.sh could not make one): the collection is not checked"; nokm=1; }
 B=/System/Library/KernelCollections/BootKernelExtensions.kc; S=/System/Library/KernelCollections/SystemKernelExtensions.kc
 v() { /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist" 2>/dev/null; }
 bid() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null; }
 inside=$([ -f "$AUX" ] && "$KM" inspect -A "$AUX" -B "$B" -S "$S" 2>/dev/null | awk -F'\t' '{print $1" "$2}')
 want_fb="com.hackintosh.RDNA4FB $(v "$D/RDNA4FB.kext")"; want_ac="com.navi48.accelprobe $(v "$D/Navi48Accel.kext")"
 force=0; [ -e "$D/test-relink" ] && { rm -f "$D/test-relink"; force=1; echo "test: relink forced"; }
-if [ $force = 0 ] && [ -n "$inside" ] && echo "$inside" | grep -qx "$want_fb" && echo "$inside" | grep -qx "$want_ac"; then
+if [ $nokm = 1 ]; then
+  :
+elif [ $force = 0 ] && [ -n "$inside" ] && echo "$inside" | grep -qx "$want_fb" && echo "$inside" | grep -qx "$want_ac"; then
   echo "aux collection has the driver"
 else
   [ -z "$inside" ] && [ -f "$AUX" ] && { "$KM" inspect -A "$AUX" -B "$B" -S "$S" 2>&1 | tail -3; }

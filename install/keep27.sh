@@ -38,7 +38,14 @@ if [ -n "${ESP_UUID:-}" ]; then
   if [ -n "$E" ]; then
     [ "$(v "$E/EFI/OC/Kexts/Navi48Bringup27.kext")" = "$(v "$K/kit/payload/Navi48Bringup27.kext")" ] || efi=1
     grep -q '<string>Navi48Bringup27.kext</string>' "$E/EFI/OC/config.plist" 2>/dev/null || efi=1
-    grep -q 'navi48-nativeboot=1' "$E/EFI/OC/config.plist" 2>/dev/null || efi=1
+    # macOS 26's NVRAM values that macOS 27 reads from boot-args (the list of efi-27.sh): a changed fan setting is copied again
+    # (0.1.160: the macOS 27 switches themselves are driver defaults and are no longer looked for in the boot-args)
+    for n in navi48-vcnrt navi48-fan-zero navi48-fan-curve; do
+      val=$(nvram "$n" 2>/dev/null | cut -f2-)
+      case "$val" in ""|*[!A-Za-z0-9:,._-]*) continue;; esac
+      [ "$n=$val" = navi48-vcnrt=2 ] && continue
+      grep -qF "$n=$val" "$E/EFI/OC/config.plist" 2>/dev/null || efi=1
+    done
   fi
 fi
 [ $efi = 1 ] && why="$why efi"
