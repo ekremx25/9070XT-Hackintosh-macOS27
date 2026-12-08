@@ -95,12 +95,16 @@ Everything replaced is backed up.
   start, so the fan setting of macOS 26 was lost there; without a fan policy the boot 160 Hz round stopped, and without that round the
   video engine stayed off.
 
-### By hand and source
-`install/install-27.sh`, `install/efi-27.sh`, `install/uninstall-27.sh` (run with sudo on macOS 26; usage in each file).
-
-The kernel driver is the macOS 26 source at 0.1.158 plus `patches/kernel-0.1.158-to-0.1.160.patch` (macOS 27 only: its switches as
-driver defaults, the firmware's fan policy kept when there is no fan setting, text switches read from boot-args; Info.plist without the
-two Apple AMD personalities). The Metal executable is the 0.1.2 Metal source plus `patches/metal-286-macos27.patch`.
+### Source code and integration
+- **`source/`** holds the complete driver source this package is built from: the macOS 26 driver source (main repo, tag v0.1.2) with
+  the two macOS 27 patches already applied: kernel driver, RDNA4FB, Navi48Accel, Metal bundle, Mesa patches, shader translator, video
+  plug-in, services, tools and all licence texts. What was changed for macOS 27 and which binary comes from which folder:
+  [`source/MACOS27.md`](source/MACOS27.md).
+- **`patches/`** holds the same two changes as patch files, for reading or for applying to the main repo.
+- **[`docs/INTEGRATION.md`](docs/INTEGRATION.md)** is for people who put the driver into their own installer (e.g. Liberator): every
+  piece, where it goes on macOS 27, the kernel link command, the settings and what must be set around it.
+- **Built binaries** are not in the repository; they are in the release DMG (`…Install.app/Contents/Resources/Installer/payload/`).
+- **By hand:** `install/install-27.sh`, `install/efi-27.sh`, `install/uninstall-27.sh` (run with sudo on macOS 26; usage in each file).
 
 ## Türkçe
 
@@ -164,6 +168,16 @@ Bekçiyi kapatmak: `sudo touch "/Library/Application Support/RDNA4-27/keeper-off
   macOS 26'daki fan ayarı orada kayboluyordu; fan düzeni olmayınca açılıştaki 160 Hz turu duruyor, o tur olmayınca da video motoru
   kapalı kalıyordu.
 
+### Kaynak kod ve entegrasyon
+- **`source/`** klasöründe bu paketin derlendiği sürücü kaynağının tamamı var: macOS 26 sürücü kaynağı (ana depo, v0.1.2 etiketi) ve
+  üzerine uygulanmış iki macOS 27 yaması: çekirdek sürücüsü, RDNA4FB, Navi48Accel, Metal paketi, Mesa yamaları, shader çevirici, video
+  eklentisi, servisler, araçlar ve tüm lisans metinleri. macOS 27 için neyin değiştiği ve hangi dosyanın hangi klasörden derlendiği:
+  [`source/MACOS27.md`](source/MACOS27.md).
+- **`patches/`** aynı iki değişikliği yama dosyası olarak içerir.
+- **[`docs/INTEGRATION.md`](docs/INTEGRATION.md)** (İngilizce), sürücüyü kendi kurucusuna koymak isteyenler içindir (ör. Liberator):
+  her parça, macOS 27'de nereye gittiği, çekirdek bağlama komutu, ayarlar ve çevresinde yapılması gerekenler.
+- **Derlenmiş dosyalar** depoda değil, sürüm DMG'sinin içindedir (`…Install.app/Contents/Resources/Installer/payload/`).
+
 ## 中文
 
 ### 需要
@@ -220,6 +234,16 @@ Bekçiyi kapatmak: `sudo touch "/Library/Application Support/RDNA4-27/keeper-off
   开机画面无需切换 HiDPI 即正常。原因：macOS 27 内核启动时读不到 NVRAM，macOS 26 的风扇设置因此丢失；没有风扇策略，开机 160 Hz
   流程会中止，视频引擎也就不会开启。
 
+### 源代码与集成
+- **`source/`** 包含构建本包所用的完整驱动源代码：macOS 26 驱动源代码（主仓库，标签 v0.1.2）并已应用两个 macOS 27 补丁：内核驱动、
+  RDNA4FB、Navi48Accel、Metal 包、Mesa 补丁、着色器转换器、视频插件、服务、工具以及全部许可证文本。macOS 27 改了什么、哪个文件由哪个
+  目录构建：[`source/MACOS27.md`](source/MACOS27.md)。
+- **`patches/`** 以补丁文件形式包含同样的两处改动。
+- **[`docs/INTEGRATION.md`](docs/INTEGRATION.md)**（英文）面向想把驱动放进自己安装程序的人（例如 Liberator）：每个组件、它在 macOS 27 上
+  的位置、内核链接命令、设置以及周边需要的改动。
+- **已编译的文件**不在仓库中，而在发布的 DMG 里（`…Install.app/Contents/Resources/Installer/payload/`）。
+
 ## License
-MIT (see LICENSE). The Metal bundle contains Mesa's RADV (MIT) as in the macOS 26 release. NullMoth Liberator and macOS are not part of
-this repository.
+This repository's own files: MIT (see LICENSE). `source/` contains third-party code under its own licences (AMD firmware, Mesa,
+metal2vulkan (LGPL-3.0), RDNA4FB (BSD-3-Clause) and others): see `source/LICENSES/` and `source/THIRD-PARTY.md`. NullMoth Liberator
+and macOS are not part of this repository.

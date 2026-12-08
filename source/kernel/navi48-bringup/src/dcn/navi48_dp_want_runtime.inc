@@ -1,0 +1,469 @@
+// roadmap-4k160 834 (A1b): the link follows the mode macOS selected (rules: ../Navi48DpWant.h). Included inside n48dcn, after
+// navi48_dp160_trial.inc.
+//
+// One deferred kernel call (thread_call, re-armed by itself) asks RDNA4FB twice a second which rate is wanted and compares it
+// with the transition engine's cached report. A difference it may act on starts exactly what the tools start:
+// dp160Trial(7) = return to 60, dp160Trial(6) after a completed return = another round. Nothing else is new: the engines keep
+// every admission, readiness check and "not ready, nothing changed" refusal they have; a refusal is repeated at most
+// n48dpwant::MaxNotReady times, a failed transition ends this path for the boot.
+// It is armed by the first successful op 6 of a boot (dpWantArm); before that there is nothing to reconcile, and after a
+// successful op 6 the kext cannot be stopped any more (the display transaction's buffers stay), so the call is never torn down
+// under a live owner. With RDNA4FB's two-mode list off (the default) the answer is "not active" and the call only idles.
+namespace {
+static thread_call_t gDpWantCall=nullptr;
+static uint32_t gDpWantArmed=0,gDpWantClosing=0,gDpWantLogged=0;
+static n48dpwant::Reconciler gDpWant;
+// roadmap-4k160 851 (N3, "the rates come from the driver at boot"): until now the first transition of a boot (D2 = the DAL
+// display firmware through the PSP, D3 = its start, op 6 = the 4K160 round) was started by the userland service com.navi48.dp160,
+// after the HDMI165 service's verification, a user login and a settle time. With dpWantBootArm() the driver starts the SAME three
+// calls itself, from this deferred call, as soon as (a) macOS has selected a high rate for the DisplayPort monitor (RDNA4FB's
+// answer, the mode macOS restored at WindowServer's start), (b) that selection is at least n48dpwant::SettleNs old and (c) the
+// engine's own read-only plan (dp120LinkTest op 1: what `preflight plan` prints) shows the untouched, ready boot state on
+// kBootGoodTicks consecutive looks: exactly the rows the service required (valid_boot60 in auto160/src/worker.py).
+// The first transition is ONE attempt per boot in the engine (no "not ready" answer exists for it), so nothing is started before
+// the plan is good; a plan that never becomes good ends this path after kBootMaxTicks looks with nothing changed.
+// Navi48,BootRates on the driver: "armed" | "idle: ..." | "waiting: ..." | "running: ..." | "live160: ..." | "failed: ..." |
+// "unsupported: ...". The desktop service waits for the first three to pass before it measures the presentation.
+static uint32_t gDpBootArmed=0,gDpBootDone=0,gDpBootGood=0,gDpBootTicks=0,gDpBootState=0;
+constexpr uint32_t kBootGoodTicks=4u;      // 2 s of consecutive good plans (the tick is 500 ms while RDNA4FB answers)
+// 0.1.141 (login screen): the round starts after 2 good looks (1 s) and the HDR packet / 10-bit frames come back 300 ms after it went
+// live instead of the 5 s suspension hold, so the login screen reaches 160 Hz + HDR + 10-bit while it is still up. Boot-arg
+// navi48-loginfast=0 = the 0.1.140 timing (4 looks, 5 s hold).
+constexpr uint32_t kBootGoodTicksFast=2u;
+constexpr uint64_t kBootHdrBackNs=300000000ull;
+static bool dpLoginFast(){
+ static uint32_t cached=0;   // 0 unread, 1 on, 2 off
+ if(!cached){uint32_t v=1;cached=(PE_parse_boot_argn("navi48-loginfast",&v,sizeof(v))&&v==0u)?2u:1u;
+  N48LOG("boot rates: login timing %s (boot-arg navi48-loginfast%s)",cached==1u?"fast (0.1.141: 2 looks, HDR back 300 ms after live)":"0.1.140 (4 looks, 5 s HDR hold)",cached==1u?" absent":"=0");}
+ return cached==1u;
+}
+constexpr uint32_t kBootMaxTicks=360u;     // 3 minutes of looks, then this boot stays as it is
+static void dpBootNote(uint32_t state,const char*text){
+// DP51-BEGIN
+ char variantText[384];
+ snprintf(variantText,sizeof(variantText),"%s; variant=%s",text,dp51Variant());
+ text=variantText;
+// DP51-END
+ if(state==gDpBootState&&state!=2u&&state!=3u&&state!=4u)return;   // idle / waiting: said once
+ gDpBootState=state;
+ if(gDcn.owner)gDcn.owner->setProperty("Navi48,BootRates",text);
+ N48LOG("boot rates: %s",text);
+}
+static bool dpBootPlanGood(Navi48Dp120Report*p){
+ *p=Navi48Dp120Report{};
+ if(dp120LinkTest(1u,0,p)!=0u)return false;
+ if(!dpClockOwnersOk(nullptr))return false;   // 861: an enabled pipe the clock plan does not own: never start (the plan stays "not ready")
+ return p->rc==0u&&p->pre==0u&&p->ran==0u&&p->displayWritten==0u&&p->clockAttempted==0u&&p->touched==0u&&
+  p->otg0H==3999u&&p->otg0V==2221u&&p->dig1==1u&&p->profileKhz==540000u&&
+  p->hdmiMode==4u&&p->otg2H==2079u&&p->otg2V==1135u;
+}
+static void dpBootRun(uint32_t wantedMilliHz){
+ char text[160];
+ snprintf(text,sizeof(text),"running: macOS wants %u mHz; firmware (D2), its start (D3), the 160 Hz round (op 6)",wantedMilliHz);
+ dpBootNote(2u,text);
+ const uint64_t t0=::now_ns();
+ // 859: the native boot's DisplayPort layout already loaded and started the DAL firmware (for the second link): nothing to do then.
+ const bool dalAlready=dmubMode()==n48dmubmode::Dal;
+ Navi48DmubPspReport d2{};
+ if(!dalAlready&&(!navi48_dmub_psp_load(1u,NAVI48_DMUB_PSP_LOAD_MAGIC,&d2)||d2.rc!=0u)){
+  snprintf(text,sizeof(text),"failed: D2 rc %u stage %u (the link stays at 60 Hz; the round was not started)",d2.rc,d2.stage);dpBootNote(4u,text);return;}
+ Navi48DmubBootReport d3{};
+ if(!dalAlready&&(!navi48_dmub_boot(1u,NAVI48_DMUB_BOOT_MAGIC,&d3)||d3.rc!=0u)){
+  snprintf(text,sizeof(text),"failed: D3 rc %u stage %u (the firmware was replaced but did not start; the round was not started)",d3.rc,d3.stage);dpBootNote(4u,text);return;}
+ Navi48Dp160TrialReport out{};
+ const uint32_t bad=dp160TrialRate(6u,NAVI48_DP160_LIVE_MAGIC,160u,&out);
+ const bool live=!bad&&out.rc==0u&&out.result==static_cast<uint32_t>(n48dp160::Result::Live)&&out.phase==static_cast<uint32_t>(n48dp160::Phase::Live);
+ const unsigned long long ms=(unsigned long long)((::now_ns()-t0)/1000000ull);
+ if(live&&dpSecondPipe1())snprintf(text,sizeof(text),"live160: the round went live in %llu ms (%u frames measured; second display on DisplayPort)",ms,out.mainFrames);
+ else if(live&&dpOneDisplay())snprintf(text,sizeof(text),"live160: the round went live in %llu ms (%u frames measured; one display)",ms,out.mainFrames);
+ else if(live)snprintf(text,sizeof(text),"live160: the round went live in %llu ms (%u / %u frames measured)",ms,out.mainFrames,out.hdmiFrames);
+ else snprintf(text,sizeof(text),"failed: op 6 rc %u result %u phase %u first %u after %llu ms",bad?99u:out.rc,out.result,out.phase,out.firstPhase,ms);
+ dpBootNote(live?3u:4u,text);
+ if(live&&dpLoginFast()){   // 0.1.141: the link is stable now; the 5 s suspension hold only guarded a tool right after an operation
+  const uint64_t back=::now_ns()+kBootHdrBackNs;
+  if(__atomic_load_n(&gHdrHoldUntil,__ATOMIC_ACQUIRE)>back)__atomic_store_n(&gHdrHoldUntil,back,__ATOMIC_RELEASE);}
+}
+// One look per tick while the link is still in its boot state. Returns the tick delay it wants (0 = no opinion).
+static void dpBootTick(const n48dpwant::Want&w,n48dpwant::Link link){
+ if(!__atomic_load_n(&gDpBootArmed,__ATOMIC_ACQUIRE)||gDpBootDone)return;
+ if(link!=n48dpwant::Link::Boot60){gDpBootDone=1;return;}        // something else already moved the link (the service, a tool)
+ const bool high=w.milliHz==160000u||w.milliHz==120000u||w.milliHz==144000u;
+ if(!high){gDpBootGood=0;dpBootNote(1u,"idle: macOS wants 60 Hz on the DisplayPort monitor; nothing to do");return;}
+ const uint64_t now=::now_ns();
+ if(now<w.changedAtNs||now-w.changedAtNs<n48dpwant::SettleNs){gDpBootGood=0;return;}
+// DP51-BEGIN
+ if(++gDpBootTicks>kBootMaxTicks){
+  gDpBootDone=1;Navi48Dp120Report finalPlan{};
+  (void)dpBootPlanGood(&finalPlan);
+  dpBootNote(4u,finalPlan.pre==n48dplt::PreHdmiOwnTimingUnqualified ?
+   "failed: HDMI-own-timing unqualified (live pipe-1 PSTATE precedent missing; nothing changed)" :
+   "failed: the plan never showed the ready boot state (nothing was changed)");return;
+ }
+#if 0
+// DP51-END
+ if(++gDpBootTicks>kBootMaxTicks){gDpBootDone=1;dpBootNote(4u,"failed: the plan never showed the ready boot state (nothing was changed)");return;}
+// DP51-BEGIN
+#endif
+// DP51-END
+ Navi48Dp120Report p{};
+ if(!dpBootPlanGood(&p)){
+  gDpBootGood=0;
+  char text[160];
+  snprintf(text,sizeof(text),"waiting: the plan is not ready yet (rc %u pre %u; HDMI mode %u %ux%u; DisplayPort %ux%u)",p.rc,p.pre,p.hdmiMode,p.otg2H+1u,p.otg2V+1u,p.otg0H+1u,p.otg0V+1u);
+// DP51-BEGIN
+  if(p.pre==n48dplt::PreHdmiOwnTimingUnqualified){
+   snprintf(text,sizeof(text),"waiting: %s (pre %u; nothing changed)",n48dp51::own_refusal(),p.pre);
+  }
+// DP51-END
+  dpBootNote(5u,text);
+  return;
+ }
+ if(++gDpBootGood<(dpLoginFast()?kBootGoodTicksFast:kBootGoodTicks)){dpBootNote(5u,"waiting: the plan is ready, settling");return;}
+ gDpBootDone=1;
+ dpBootRun(w.milliHz);                                              // a non-160 high rate: 160 first, then the rules below move on
+}
+static bool dpWantQuery(n48dpwant::Want*out){
+ if(!out||!gDcn.owner)return false;auto*pci=gDcn.owner->getProvider();if(!pci)return false;
+ auto*it=pci->getChildIterator(gIOServicePlane);if(!it)return false;
+ IOService*fb=nullptr;unsigned found=0;
+ while(auto*o=it->getNextObject())if(auto*s=OSDynamicCast(IOService,o))if(s->metaCast("RDNA4FB")){
+  ++found;if(!fb){fb=s;fb->retain();}}
+ it->release();bool ok=false;
+ if(found==1&&fb&&!fb->isInactive()&&fb->getProvider()==pci){
+  const auto*sym=OSSymbol::withCString(N48_DP_WANT_FUNCTION);
+  if(sym){n48dpwant::Want q{},r{};
+   ok=fb->callPlatformFunction(sym,false,gDcn.owner,&q,&r,nullptr)==kIOReturnSuccess&&n48dpwant::valid(r)&&
+    !fb->isInactive()&&fb->getProvider()==pci;
+   if(ok)*out=r;sym->release();}
+ }
+ if(fb)fb->release();return ok;
+}
+static n48dpwant::Link dpWantLink(){
+ const uint32_t operation=__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE);
+ if(operation!=2u)return n48dpwant::link_of(operation,0,0,false);
+ // Finished: the cached report is immutable until the next operation starts (and then `operation` reads 1 first).
+ return n48dpwant::link_of(2u,gDp160Cached.op,gDp160Cached.rc,gDp160Cached.result==static_cast<uint32_t>(n48dp160::Result::Live),gDpLiveHz);
+}
+static const char*dpWantLinkName(n48dpwant::Link l){
+ switch(l){case n48dpwant::Link::Boot60:return "boot 60";case n48dpwant::Link::Live160:return "live 160";
+  case n48dpwant::Link::Live120:return "live 120";case n48dpwant::Link::Live144:return "live 144";
+  case n48dpwant::Link::Returned60:return "returned 60";case n48dpwant::Link::Busy:return "busy";default:return "not actionable";}
+}
+// HDR stage 2 (0.0.994): RDNA4FB's answer (Navi48DpHdr.h) and the per-tick decision (navi48_dp_hdr.inc does the registers).
+static bool dpHdrQuery(n48dphdr::State*out){
+ if(!out||!gDcn.owner)return false;auto*pci=gDcn.owner->getProvider();if(!pci)return false;
+ auto*it=pci->getChildIterator(gIOServicePlane);if(!it)return false;
+ IOService*fb=nullptr;unsigned found=0;
+ while(auto*o=it->getNextObject())if(auto*s=OSDynamicCast(IOService,o))if(s->metaCast("RDNA4FB")){
+  ++found;if(!fb){fb=s;fb->retain();}}
+ it->release();bool ok=false;
+ if(found==1&&fb&&!fb->isInactive()&&fb->getProvider()==pci){
+  const auto*sym=OSSymbol::withCString(N48_DP_HDR_FUNCTION);
+  if(sym){n48dphdr::State q{},r{};
+   ok=fb->callPlatformFunction(sym,false,gDcn.owner,&q,&r,nullptr)==kIOReturnSuccess&&n48dphdr::valid(r)&&
+    !fb->isInactive()&&fb->getProvider()==pci;
+   if(ok)*out=r;sym->release();}
+ }
+ if(fb)fb->release();return ok;   // an RDNA4FB without the function (0.0.27 and older) answers "unsupported": HDR stays off
+}
+// 0.0.997: Navi48,ScanFmt = what the desktop plane scans, for reading after a boot (ioreg). Written from the tick, only when it changed;
+// the values are read without the scan lock (a report, nothing decides on it).
+static void scanFmtPublishTick(){
+ static uint64_t last=UINT64_MAX;
+ const uint64_t key=gScanFmtSwitches*1000003ull+gScanFmtNotes*8191ull+gScanFmtLast*64ull+gScanFmtDead*32ull+gScanSlotFmt[0]+gScanSlotFmt[1]*2ull+gScanSlotFmt[2]*4ull;
+ if(key==last||!gDcn.owner)return;
+ last=key;
+ char t[200];
+ snprintf(t,sizeof(t),"last present %u bpc; slots %u/%u/%u; plane switches %llu; notes %llu; %s",gScanFmtLast==10u?10u:8u,
+  unsigned(gScanSlotFmt[0]),unsigned(gScanSlotFmt[1]),unsigned(gScanSlotFmt[2]),(unsigned long long)gScanFmtSwitches,(unsigned long long)gScanFmtNotes,
+  gScanFmtDead?"10-bit LATCHED OFF for this boot (the plane did not take it)":"10-bit path available");
+ gDcn.owner->setProperty("Navi48,ScanFmt",t);
+}
+static uint64_t gHdrYieldRetryNs=0;static uint32_t gHdrYieldLogs=0;   // 0.1.143
+static bool hdrYieldOn(){
+ static uint32_t cached=0;   // 0 unread, 1 on, 2 off
+ if(!cached){uint32_t v=1;cached=(PE_parse_boot_argn("navi48-hdryield",&v,sizeof(v))&&v==0u)?2u:1u;}
+ return cached==1u;
+}
+// 0.1.144 (6 Dec: HDR turned ON in macOS while Edge played a video on the second monitor = a washed-out picture: the engine stayed
+// powered through every 0.1.143 yield ("STILL POWERED after 3000 ms"), the packet never went on, macOS sent PQ to an SDR monitor).
+// The HDR packet (VPG / DP_SEC / MSA MISC) and the vivid matrix (MPCC gamut remap) are plain stream-encoder / MPCC register writes:
+// no DMUB command, no link change, no clock change. While the video engine holds the display they are written inside its hold
+// (it excludes the link operations; the rate transitions run on this same thread). Boot-arg navi48-hdrpkt=0 = the 0.1.143 behaviour.
+static uint32_t gHdrPktLogs=0;
+static bool hdrPktUnderVideoOn(){
+ static uint32_t cached=0;   // 0 unread, 1 on, 2 off
+ if(!cached){uint32_t v=1;cached=(PE_parse_boot_argn("navi48-hdrpkt",&v,sizeof(v))&&v==0u)?2u:1u;}
+ return cached==1u;
+}
+// 0.1.155: the SDR notice before the HDR packet stops (Navi48DpHdr.h). Boot-arg navi48-hdrsdr=0 = the 0.1.154 behaviour (the packet just stops).
+static bool hdrSdrNoticeOn(){
+ static uint32_t cached=0;
+ if(!cached){uint32_t v=1;cached=(PE_parse_boot_argn("navi48-hdrsdr",&v,sizeof(v))&&v==0u)?2u:1u;}
+ return cached==1u;
+}
+static bool hdrInsideVideoHold(){
+ return n48vcnrt::powerReserved()&&hdrPktUnderVideoOn()&&__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE)!=1u;
+}
+// `transition`: this tick started (or may have started) a rate transition, or one is running.
+static void dpHdrTick(bool transition){
+ if(__atomic_load_n(&gHdrDead,__ATOMIC_ACQUIRE)||!gDcn.dev||!gDcn.armed)return;
+ if(amdgpu::native_s1b_state().gate!=n48native::kGateOn)return;              // native boots only (the DP stream is ours there)
+ n48dphdr::State s{};const bool have=dpHdrQuery(&s);
+ const bool wanted=have&&s.wanted==1u;
+ dcn41_dp_hdr_state hw{};
+ if(dcn41_dp_hdr_read(&kHdrIo,&hw)!=0)return;
+ const bool hwOn=hw.gsp3_on;
+ const auto link=dpWantLink();
+ const bool linkOk=link==n48dpwant::Link::Boot60||link==n48dpwant::Link::Returned60||link==n48dpwant::Link::Live160||
+                   link==n48dpwant::Link::Live120||link==n48dpwant::Link::Live144;
+ // 0.1.154: a FOREIGN main monitor (any other DisplayPort monitor, any card). Its stream is the firmware's, on the connector the register
+ // accessors exchange with connector 1 (n48_portswap), so the packet registers are the same; "stable" = no rate change of its own engine
+ // (navi48_main_rate.inc, which turns the packet off itself before a change) and no sleep hold. The VSC SDP names the depth the stream
+ // really runs at (8 bpc after a rate the link carries only at 8, 0.1.116); a depth that is not understood = no VSC SDP.
+ // Before: never on a foreign monitor (macOS could not select HDR there: RDNA4FB listed no HDR10 modes on its list until 0.0.60).
+ const bool foreign=dpMainForeign();
+ uint32_t fBpc=0u;bool fOnePipe=false;
+ const bool fStable=foreign&&mainHdrLook(&fBpc,&fOnePipe);
+ const bool stable=!transition&&(foreign?fStable:linkOk)&&__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE)!=1u&&!__atomic_load_n(&gMt.busy,__ATOMIC_ACQUIRE)&&
+                   hw.video_on;
+ const uint32_t vscBpc=foreign?fBpc:10u;
+ const uint32_t vscWanted=((s.flags&n48dphdr::FlagVsc)&&(vscBpc==8u||vscBpc==10u||vscBpc==12u))?1u:0u;   // 0.0.995
+ const bool same=hwOn&&memcmp(gHdrSdp,s.sdp,sizeof(gHdrSdp))==0&&gHdrVsc==vscWanted&&hw.vsc_on==(vscWanted!=0u)&&(!vscWanted||gHdrVscBpc==vscBpc);
+ const auto act=n48dphdr::decide(wanted,hwOn,same,stable,::now_ns(),__atomic_load_n(&gHdrHoldUntil,__ATOMIC_ACQUIRE));
+ // 0.1.155: macOS turned HDR off on a stable link: first the SDR notice for 2 s (the monitor leaves its HDR picture mode), then the packet stops.
+ // Anything that must stop the packet at once (a link operation, an unstable link) still does: dpHdrOffLocked / dpHdrSuspend.
+ const bool sdrCase=act==n48dphdr::Act::Off&&!wanted&&stable&&hdrSdrNoticeOn();
+ if(sdrCase&&gHdrSdrUntil&&::now_ns()<gHdrSdrUntil){gHdrSeenChanges=s.changes;return;}   // the notice is on the wire: wait
+ const bool sdrSend=sdrCase&&!gHdrSdrUntil;
+ if(have&&!__atomic_exchange_n(&gHdrLogged,1u,__ATOMIC_ACQ_REL))
+  dpHdrPublish(wanted?"RDNA4FB answers: macOS wants HDR":"RDNA4FB answers: SDR (no HDR wanted)");
+ if(act==n48dphdr::Act::None){gHdrSeenChanges=s.changes;
+  // 0.1.139: HDR vividness while the packet is on and the link is stable (lockless look first: the lock only when something changes)
+  if(hwOn&&wanted&&stable&&!gVividDead&&(!foreign||fOnePipe)){   // 0.1.154: a foreign mode on two pipes: no matrix (it would reach one half)
+   const bool pair=gScan.dpPair.live;const uint32_t lv=vividLevel(),mask=pair?0x9u:0x1u;
+   bool need=lv==kVividIdentity?gVividApplied!=0u:(gVividApplied!=lv||gVividMask!=mask);
+   if(!need&&gVividApplied)for(uint32_t m=0;m<4u;++m)if(mask&(1u<<m)){const uint32_t v=dcn_rreg(&gDcn,vividModeReg(m));if(v==UINT32_MAX||(v&3u)!=gVividSet)need=true;}
+   if(need&&dpOperationAcquire()){
+    struct Unlock{~Unlock(){__atomic_store_n(&gDpLtBusy,0u,__ATOMIC_RELEASE);}}unlock;
+    if(__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE)!=1u)vividApplyLocked(gScan.dpPair.live);
+   }else if(need&&hdrInsideVideoHold())vividApplyLocked(gScan.dpPair.live);   // 0.1.144
+  }else if(!hwOn&&gVividApplied)vividBypass("the HDR packet is off");
+  return;}
+ // 0.1.143 (6 Dec 20:16: HDR turned off in macOS, the monitor stayed in PQ = wrong SDR colours): a powered video engine keeps
+ // gDpLtBusy through its whole bracket (vcn50_dcn.inc), so the packet change waited for as long as any video session kept it up.
+ // Ask the engine to yield the display (the 0.1.70 rate-change path: it powers down through its ordinary path, sessions stay open,
+ // it powers up at its next job), wait up to 3 s, change the packet, release. A yield that does not bring it down backs off 10 s.
+ // Boot-arg navi48-hdryield=0 = the 0.1.142 behaviour (wait for the engine).
+ // 0.1.144: the packet itself (on, reload or off), shared by the video-hold path and the locked path below.
+ auto apply=[&](){
+  if(act==n48dphdr::Act::Off){
+   if(sdrSend){
+    uint8_t sdr[n48dphdr::SdpBytes];n48dphdr::build_sdr(sdr);
+    vividBypass("macOS turned HDR off");
+    if(dcn41_dp_hdr_on(&kHdrIo,sdr,nullptr)==0){   // slot 3 = the SDR notice, the VSC SDP off, the colorimetry back in MISC0
+     memcpy(gHdrSdp,sdr,sizeof(gHdrSdp));gHdrVsc=0u;gHdrSeenChanges=s.changes;gHdrSdrUntil=::now_ns()+n48dphdr::kSdrNoticeNs;++gHdrSdrNotices;
+     char t[160];snprintf(t,sizeof(t),"leaving HDR: SDR notice (EOTF 0) for 2 s, then the packet stops; notice %u, on %u / off %u times",gHdrSdrNotices,gHdrOns,gHdrOffs);
+     dpHdrPublish(t);return;}
+   }   // the notice could not be sent: the packet just stops, as before
+   dpHdrOffLocked(wanted?"the link is about to change":(gHdrSdrUntil?"macOS turned HDR off, after the SDR notice":"macOS turned HDR off"));return;}
+  gHdrSdrUntil=0;   // on / reload: HDR again
+  uint8_t vsc[n48dphdr::SdpBytes];n48dphdr::build_vsc(vsc,vscBpc);   // the qualified monitor: 10 bpc RGB at every rate (MISC0 0x40, DP_PIXEL_FORMAT depth 2); 0.1.154: a foreign one: its stream's depth
+  const int rc=dcn41_dp_hdr_on(&kHdrIo,s.sdp,vscWanted?vsc:nullptr);
+  if(rc){dpHdrFail(act==n48dphdr::Act::Reload?"reloading the packet":"sending the packet",rc);(void)dcn41_dp_hdr_off(&kHdrIo);return;}
+  memcpy(gHdrSdp,s.sdp,sizeof(gHdrSdp));gHdrVsc=vscWanted;gHdrVscBpc=vscBpc;gHdrSeenChanges=s.changes;++gHdrOns;
+  char text[280];
+  const uint8_t*d=s.sdp+6;
+  snprintf(text,sizeof(text),"ON: HDR static metadata SDP (PQ, max %u / min %u.%04u cd/m2, MaxCLL %u, MaxFALL %u)%s on the DisplayPort stream at link %s; on %u / off %u times",
+   unsigned(d[18]|d[19]<<8),unsigned((d[20]|d[21]<<8)/10000),unsigned((d[20]|d[21]<<8)%10000),unsigned(d[22]|d[23]<<8),unsigned(d[24]|d[25]<<8),
+   vscWanted?(vscBpc==8u?" + VSC SDP (RGB, BT.2020, 8 bpc)":vscBpc==12u?" + VSC SDP (RGB, BT.2020, 12 bpc)":" + VSC SDP (RGB, BT.2020, 10 bpc)"):
+    (s.flags&n48dphdr::FlagVsc)?" (no VSC SDP: the stream's depth is not understood)":" (no VSC SDP: the sink does not list it)",
+   foreign?"of a foreign monitor (its own mode)":dpWantLinkName(link),gHdrOns,gHdrOffs);
+  dpHdrPublish(text);
+ };
+ if(hdrInsideVideoHold()){
+  if(++gHdrPktLogs<=24u)N48LOG("HDR: the video engine holds the display: the HDR packet is turned %s inside its hold (packet registers only, no link change; %u this boot)",
+   act==n48dphdr::Act::Off?"off":"on",gHdrPktLogs);
+  apply();return;
+ }
+ bool hdrYielded=false;
+ if(n48vcnrt::powerReserved()&&hdrYieldOn()&&::now_ns()>=gHdrYieldRetryNs){
+  vcnDisplayYield(true);hdrYielded=true;
+  unsigned waited=0u;while(n48vcnrt::powerReserved()&&waited<3000u){IOSleep(10);waited+=10u;}
+  const bool down=!n48vcnrt::powerReserved();
+  if(!down)gHdrYieldRetryNs=::now_ns()+10000000000ull;
+  if(++gHdrYieldLogs<=24u)N48LOG("HDR: video engine %s after %u ms (display yield requested to turn the HDR packet %s; %u this boot)",
+   down?"down":"STILL POWERED",waited,act==n48dphdr::Act::Off?"off":"on",gHdrYieldLogs);
+ }
+ struct Yield{bool on;~Yield(){if(on)vcnDisplayYield(false);}}yieldRelease{hdrYielded};   // released after the lock below (reverse order)
+ if(!dpOperationAcquire())return;   // a transition or a link test holds the display: next tick
+ struct Unlock{~Unlock(){__atomic_store_n(&gDpLtBusy,0u,__ATOMIC_RELEASE);}}unlock;
+ if(__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE)==1u)return;          // one started while we waited
+ apply();
+}
+// 0.1.148: variable refresh from RDNA4FB's answer (Navi48DpVrr.h); the hardware steps are navi48_vrr.inc's (vrrPermTick).
+static bool dpVrrQuery(n48dpvrr::State*out){
+ if(!out||!gDcn.owner)return false;auto*pci=gDcn.owner->getProvider();if(!pci)return false;
+ auto*it=pci->getChildIterator(gIOServicePlane);if(!it)return false;
+ IOService*fb=nullptr;unsigned found=0;
+ while(auto*o=it->getNextObject())if(auto*s=OSDynamicCast(IOService,o))if(s->metaCast("RDNA4FB")){
+  ++found;if(!fb){fb=s;fb->retain();}}
+ it->release();bool ok=false;
+ if(found==1&&fb&&!fb->isInactive()&&fb->getProvider()==pci){
+  const auto*sym=OSSymbol::withCString(N48_DP_VRR_FUNCTION);
+  if(sym){n48dpvrr::State q{},r{};
+   ok=fb->callPlatformFunction(sym,false,gDcn.owner,&q,&r,nullptr)==kIOReturnSuccess&&n48dpvrr::valid(r)&&
+    !fb->isInactive()&&fb->getProvider()==pci;
+   if(ok)*out=r;sym->release();}
+ }
+ if(fb)fb->release();return ok;   // an RDNA4FB without the function (0.0.57 and older): no Variable mode, nothing turns on
+}
+// 0.1.149: the decision moved to navi48_vrr_tick.inc (its own tick, every main monitor and the second DisplayPort display).
+// 0.1.82 (second sleep of a boot): the cursor engine, and the DMUB inbox pointers of the hardware beside the driver's copies. Log only.
+static void dpCursorDmubTrace(const char*when){
+ gDpCursor.trace(when);
+ if(!gDcn.dev)return;
+ const uint32_t hw=dcn_rreg(&gDcn,gDcn.seg[2]+DCN41_DMCUB_INBOX1_WPTR),hr=dcn_rreg(&gDcn,gDcn.seg[2]+DCN41_DMCUB_INBOX1_RPTR);
+ const auto&f=gDpTransport.ring;const auto&b=gDp160ReturnHardware.transport.ring;
+ N48LOG("DMUB trace [%s]: hardware inbox write %u read %u; forward transport copy write %u read %u of %u (submitted %u reported %u, active %u faulted %u); return transport copy write %u read %u of %u (submitted %u reported %u, active %u faulted %u); mode %u, command flag %u",
+  when,hw,hr,f.wptr,f.rptr,f.capacity,f.submitted,f.reported,(unsigned)gDpTransport.active,(unsigned)gDpTransport.faulted,
+  b.wptr,b.rptr,b.capacity,b.submitted,b.reported,(unsigned)gDp160ReturnHardware.transport.active,(unsigned)gDp160ReturnHardware.transport.faulted,
+  dmubMode(),__atomic_load_n(&gDmBusy,__ATOMIC_ACQUIRE));
+}
+static uint32_t gDpWantS3Hold=0;   // 0.1.31 (S3 resume): the system sleeps or resumes: no look at RDNA4FB, the link or the HDR registers
+static void dpWantTick(thread_call_param_t,thread_call_param_t){
+ if(__atomic_load_n(&gDpWantClosing,__ATOMIC_ACQUIRE))return;
+ if(__atomic_load_n(&gDpWantS3Hold,__ATOMIC_ACQUIRE)){
+  uint64_t deadline=0;clock_interval_to_deadline(500,kMillisecondScale,&deadline);thread_call_enter_delayed(gDpWantCall,deadline);return;}
+ n48dpwant::Want w{};uint32_t delayMs=3000;
+ if(dpWantQuery(&w)&&w.active){
+  delayMs=500;
+  {const auto l0=dpWantLink();const bool high=w.milliHz==160000u||w.milliHz==120000u||w.milliHz==144000u;
+   const bool bootMay=__atomic_load_n(&gDpBootArmed,__ATOMIC_ACQUIRE)&&!gDpBootDone&&l0==n48dpwant::Link::Boot60&&high;
+   if(bootMay)dpHdrSuspend("the first rate transition of this boot may start");       // 0.0.994: never a secondary stream under a transition
+   // 0.1.138: the boot format hold (on since the start) stays while the boot's first rate transition may still start, so the login screen is
+   // copied as ARGB8888 (Metal 277 asks) and that transition never switches a 10-bit frame to 8 under the user's eyes; then 10-bit frames.
+   // While macOS still wants 60 Hz the boot transition is only waiting (armed, not done): the hold stays (at most 90 s, scanSlotFormat).
+   const bool bootPend=__atomic_load_n(&gDpBootArmed,__ATOMIC_ACQUIRE)&&!gDpBootDone&&l0==n48dpwant::Link::Boot60;
+   scanFmtBootHold(bootPend,bootPend?"the first rate transition of this boot may still start":"no boot rate transition is pending");}
+   // 0.0.996: no format hold while the boot transition waits: its read-only plan accepts a 10-bit plane (dcn41_dp_modeset.c precheck_match),
+   // and the transition itself (dp160TrialRate) takes the counted hold.
+  dpBootTick(w,dpWantLink());                                       // 851 (N3): the first transition of this boot
+  if(gDpBootDone)scanFmtBootHold(false,"the boot rate transition is over");   // 0.1.138
+  const auto link=dpWantLink();
+  const auto act=gDpWant.decide(w,link,::now_ns());
+  if(!__atomic_exchange_n(&gDpWantLogged,1u,__ATOMIC_ACQ_REL))
+   N48LOG("DP want: active (macOS selects the rate): wanted %u mHz, link %s",w.milliHz,dpWantLinkName(link));
+  if(act!=n48dpwant::Act::None){
+   const bool back=act==n48dpwant::Act::Return60;
+   N48LOG("DP want: macOS selected %u mHz (change %u), link %s: starting %s",w.milliHz,w.changes,dpWantLinkName(link),
+    back?"the return to 60 Hz (op 7)":act==n48dpwant::Act::Round120?"a 120 Hz round (op 6)":act==n48dpwant::Act::Round144?"a 144 Hz round (op 6)":"a 160 Hz round (op 6)");
+   dpHdrSuspend(back?"the return to 60 Hz":"a rate round");                // 0.0.994
+   // 0.1.70: a powered video engine refused every rate change ("DP160 refused: VCN powered"): a game that switched the display to a
+   // 60 Hz mode while the launcher still held a video session got a black picture (macOS at 60, the link left at 160, request dropped).
+   // Ask the engine to yield the display (the 0.1.68 sleep path: it ends its bracket through its ordinary power-down, sessions stay open,
+   // it powers up again at its next job) for this change only, wait up to 3 s, then run the change and release the request.
+   bool yielded=false;
+   if(n48vcnrt::powerReserved()){
+    vcnDisplayYield(true);yielded=true;
+    unsigned waited=0u;while(n48vcnrt::powerReserved()&&waited<3000u){IOSleep(10);waited+=10u;}
+    N48LOG("DP want: video engine %s after %u ms (display yield requested for the %s)",n48vcnrt::powerReserved()?"STILL POWERED":"down",waited,
+     back?"return to 60 Hz":"rate round");
+   }
+   Navi48Dp160TrialReport out{};
+   // 0.1.82: the hot-plug grace of the S3 return (0.1.43) also for the return macOS asks for. The monitor pulls its hot-plug line low for
+   // ~0.85 ms a few ms after the 160 Hz link stops (waited out in BOTH returns before a sleep, 30 Nov); without the grace one guard read
+   // sees it and the return ends there with the 4K dark ("first refusal reason 17 address 0x28f7", 30 Nov 11:20).
+   const uint32_t graceHits=gDpHpdGraceHits,graceMisses=gDpHpdGraceMisses;
+   if(back)__atomic_fetch_add(&gDpHpdGrace,1u,__ATOMIC_ACQ_REL);   // 0.1.83: no cursor / DMUB register trace here (0.1.82 froze the 4K after a wake)
+   const uint32_t bad=dp160TrialRate(back?7u:6u,back?NAVI48_DP160_RETURN_MAGIC:NAVI48_DP160_LIVE_MAGIC,back?160u:n48dpwant::round_hz(act),&out);
+   if(back){
+    __atomic_fetch_sub(&gDpHpdGrace,1u,__ATOMIC_ACQ_REL);
+    N48LOG("DP want: hot-plug grace in the return: %u low reading(s) waited out (longest so far %u us), %u stayed low for 10 ms",gDpHpdGraceHits-graceHits,gDpHpdGraceMaxUs,gDpHpdGraceMisses-graceMisses);
+   }
+   if(yielded)vcnDisplayYield(false);   // the VCN also expires a forgotten request by itself after 15 s
+   const uint32_t rc=bad?1u:out.rc;
+   gDpWant.result(act,rc,::now_ns());
+   N48LOG("DP want: %s rc %u (0 done, 2 busy, 4 not ready: repeated; 3 failed: ended for this boot; other: request dropped); attempts %u, refusals in a row %u%s%s",
+    back?"return":"round",rc,gDpWant.attempts(),gDpWant.refusals(),gDpWant.ended()?"; ENDED for this boot":"",gDpWant.dropped()?"; request DROPPED":"");
+   char text[96];
+   snprintf(text,sizeof(text),"wanted %u mHz: %s rc %u; attempts %u%s",w.milliHz,back?"return":"round",rc,gDpWant.attempts(),
+    gDpWant.ended()?"; ended":gDpWant.dropped()?"; dropped":"");
+   if(gDcn.owner)gDcn.owner->setProperty("Navi48,DpWant",text);
+  }
+ }
+ {const uint32_t op=__atomic_load_n(&gDp160Operation,__ATOMIC_ACQUIRE);
+  const bool bootPending=__atomic_load_n(&gDpBootArmed,__ATOMIC_ACQUIRE)&&!gDpBootDone&&(w.milliHz==160000u||w.milliHz==120000u||w.milliHz==144000u);
+  if(!dpMainForeign())dpHdrTick(op==1u||bootPending);   // 0.1.154: a foreign monitor's look runs from the VRR tick (this tick may end for a boot)
+  scanFmtPublishTick();}   // 0.1.149: variable refresh has its own tick (navi48_vrr_tick.inc)                                   // 0.0.994: HDR on / off when the link is stable
+ if(__atomic_load_n(&gDpWantClosing,__ATOMIC_ACQUIRE)||gDpWant.ended())return;
+ uint64_t deadline=0;clock_interval_to_deadline(delayMs,kMillisecondScale,&deadline);
+ thread_call_enter_delayed(gDpWantCall,deadline);
+}
+}
+// Idempotent; called after a successful op 6. Nothing is started here: the first tick comes one second later.
+void dpWantArm(){
+ if(__atomic_exchange_n(&gDpWantArmed,1u,__ATOMIC_ACQ_REL))return;
+ gDpWantCall=thread_call_allocate_with_options(dpWantTick,nullptr,THREAD_CALL_PRIORITY_KERNEL,THREAD_CALL_OPTIONS_ONCE);
+ if(!gDpWantCall){N48LOG("DP want: no deferred call (the mode selection will not move the link in this boot)");return;}
+ uint64_t deadline=0;clock_interval_to_deadline(1000,kMillisecondScale,&deadline);
+ thread_call_enter_delayed(gDpWantCall,deadline);
+ N48LOG("DP want: armed (the link follows the mode macOS selects, when RDNA4FB publishes two modes)");
+}
+// roadmap-4k160 851 (N3): the driver's native boot arms the first transition itself (see the block at the top). `displays` is what the
+// native boot activated: with ONE display the engine's HDMI steps cannot pass yet, so nothing is armed for the transition.
+void dpWantBootArm(uint32_t displays){
+ if(displays!=1u&&displays!=2u){
+  if(gDcn.owner)gDcn.owner->setProperty("Navi48,BootRates","unsupported: unknown display count");
+  N48LOG("boot rates: unsupported with %u display(s)",displays);
+  return;
+ }
+ // 852 (H2): one display is armed too; dpSetOneDisplay (called by the native boot before this) made the second display's parts vacuous.
+ if(gDcn.owner)gDcn.owner->setProperty("Navi48,BootRates","armed");
+ __atomic_store_n(&gDpBootArmed,1u,__ATOMIC_RELEASE);
+ N48LOG("boot rates: armed (the driver starts the first transition itself when macOS wants a high rate and the plan is ready)");
+ dpWantArm();
+}
+// 0.1.31 (S3 resume). dpWantS3Hold: the reconciler and the HDR tick stand still (a running tick finishes by itself).
+// dpS3Return60: before the video memory is saved, a live high-rate pair goes back to the firmware's 60 Hz layout through the ordinary
+// return (op 7): after the sleep the cold light re-creates exactly that layout, so the engines' "returned 60" state stays true.
+// 0 = returned or nothing to return; the note says which. A refusal or a failure does not stop the sleep.
+void dpWantS3Hold(bool on){__atomic_store_n(&gDpWantS3Hold,on?1u:0u,__ATOMIC_RELEASE);N48LOG("DP want: %s for the system sleep",on?"HELD":"released");}
+uint32_t dpS3Return60(char*note,size_t cap){
+ const uint64_t t0=::now_ns();
+ auto link=dpWantLink();
+ for(unsigned i=0;i<30u&&link==n48dpwant::Link::Busy;++i){IOSleep(100);link=dpWantLink();}
+ const bool live=link==n48dpwant::Link::Live160||link==n48dpwant::Link::Live120||link==n48dpwant::Link::Live144;
+ if(!live){if(note)snprintf(note,cap,"link \"%s\": nothing to return",dpWantLinkName(link));N48LOG("s3resume: before the sleep: link \"%s\", no return needed",dpWantLinkName(link));
+  return link==n48dpwant::Link::Boot60||link==n48dpwant::Link::Returned60?0u:900u;}
+ dpHdrSuspend("the system sleep");vrrSuspendPipe(1u,"the system sleep");   // 0.1.149: the second display's range too
+ {static char wnote[260];(void)coldSinkWake(wnote,sizeof wnote);}   // 0.1.41: the monitor out of D3 first (macOS put the displays to sleep before the sleep notice)
+ gDpHpdGraceHits=gDpHpdGraceMisses=gDpHpdGraceMaxUs=0;__atomic_fetch_add(&gDpHpdGrace,1u,__ATOMIC_ACQ_REL);   // 0.1.43
+ uint32_t rc=2u;Navi48Dp160TrialReport out{};
+ for(unsigned i=0;i<20u&&rc==2u;++i){
+  out=Navi48Dp160TrialReport{};
+  const uint32_t bad=dp160TrialRate(7u,NAVI48_DP160_RETURN_MAGIC,160u,&out);rc=bad?1000u+bad:out.rc;
+  if(rc==2u)IOSleep(100);}
+ __atomic_fetch_sub(&gDpHpdGrace,1u,__ATOMIC_ACQ_REL);
+ N48LOG("s3resume: before the sleep: hot-plug grace in the return: %u low reading(s) waited out (longest %u us), %u stayed low for 10 ms",gDpHpdGraceHits,gDpHpdGraceMaxUs,gDpHpdGraceMisses);
+ if(rc!=0u&&gDcn.dev){   // 0.1.43: how long is the monitor's hot-plug line low after a return that failed? (1 ms samples, 3 s)
+  uint32_t low=0,first=0,last=0,edges=0;bool was=false;
+  for(uint32_t ms=0;ms<3000u;ms++){
+   const bool isLow=!(dcn_rreg(&gDcn,gDcn.seg[2]+0x28f7)&0x100u);
+   if(isLow){if(!low)first=ms;last=ms;low++;}
+   if(isLow!=was){edges++;was=isLow;}
+   IOSleep(1);
+  }
+  N48LOG("s3resume: before the sleep: after the failed return the main hot-plug pin was low in %u of 3000 samples (first %u ms, last %u ms, %u edges), now 0x%08x",low,first,last,edges,dcn_rreg(&gDcn,gDcn.seg[2]+0x28f7));
+ }
+ const auto after=dpWantLink();
+ if(note)snprintf(note,cap,"return to 60 Hz rc %u (result %u), link \"%s\" -> \"%s\", %llu ms",rc,out.result,dpWantLinkName(link),dpWantLinkName(after),(unsigned long long)((::now_ns()-t0)/1000000ull));
+ N48LOG("s3resume: before the sleep: return to 60 Hz rc %u (result %u), link \"%s\" -> \"%s\", %llu ms",rc,out.result,dpWantLinkName(link),dpWantLinkName(after),(unsigned long long)((::now_ns()-t0)/1000000ull));
+ return rc;
+}
+void s3CursorTrace(const char*when){dpCursorDmubTrace(when);dp2CursorTrace(when);}   // 0.1.82; 0.1.133 + the second display's cursor
+// The kext's stop path: no new tick, and a running one is joined. (After a successful op 6 stop is refused anyway.)
+void dpWantClose(){
+ __atomic_store_n(&gDpWantClosing,1u,__ATOMIC_RELEASE);
+ if(gDpWantCall)(void)thread_call_cancel_wait(gDpWantCall);
+}
