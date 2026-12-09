@@ -4,6 +4,13 @@ What changed for users in each package of the macOS 27 port. Downloads and the f
 [Releases](https://github.com/ekremx25/9070XT-Hackintosh-macOS27/releases) page. The driver itself (macOS 26) has its own
 [changelog](https://github.com/ekremx25/9070XT-9060XT-Hackintosh-macOS/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- **Reproducible from the repository:** `tools/build-payload.sh` builds both macOS 27 binaries from `source/`, `tools/build-dmg.sh` the
+  DMG (its readme is `dmg/README.txt`), `tools/compare-payload.sh` compares a release with your own build; steps in `docs/RELEASE.md`.
+- **Tests:** `tests/efi-27-test.sh` runs `install/efi-27.sh` on a made-up EFI (add, run again, `--undo`); CI runs it on every change.
+- Dependabot for the GitHub Actions, `.editorconfig`.
+
 ## 0.1.4 (2026-12-09)
 
 - **Source on the main repo's 0.1.3.** `source/` is now the main repo at tag `v0.1.3` (sources split into smaller files) with the

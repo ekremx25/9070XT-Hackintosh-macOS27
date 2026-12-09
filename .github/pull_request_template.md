@@ -4,7 +4,7 @@
 
 ## How it was checked
 
-- [ ] `tools/lint.sh` passes
+- [ ] `tools/lint.sh` and `tests/efi-27-test.sh` pass
 - [ ] A change to `source/` or `patches/`: `tools/check-source.sh` passes
 - [ ] Installed and booted on macOS 27 (card, Liberator beta, monitors):
 

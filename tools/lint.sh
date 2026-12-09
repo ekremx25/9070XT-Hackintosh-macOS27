@@ -3,11 +3,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 rc=0
-for f in install/*.sh apps27/*.sh tools/*.sh; do
+for f in install/*.sh apps27/*.sh tools/*.sh tests/*.sh; do
   sh=bash; head -1 "$f" | grep -q '/bin/sh$' && sh=sh
   $sh -n "$f" || { echo "syntax: $f"; rc=1; }
 done
-if command -v shellcheck >/dev/null; then shellcheck -S error install/*.sh apps27/*.sh tools/*.sh || rc=1; else echo "shellcheck not installed: skipped"; fi
+if command -v shellcheck >/dev/null; then shellcheck -S error install/*.sh apps27/*.sh tools/*.sh tests/*.sh || rc=1; else echo "shellcheck not installed: skipped"; fi
 python3 - <<'PY' || rc=1
 import glob, json, plistlib, sys
 bad = 0

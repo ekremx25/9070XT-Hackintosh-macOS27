@@ -50,6 +50,7 @@ Nothing has to be set afterwards. Uninstall: run the installer again and choose 
 | [Known issues](docs/KNOWN_ISSUES.md) | what does not work yet, what was not tried |
 | [Changelog](CHANGELOG.md) | what changed in each package |
 | [Building](docs/BUILDING.md) | how the two macOS 27 binaries are built from `source/` |
+| [Releasing](docs/RELEASE.md) | how the DMG and a release are made |
 | [Integration](docs/INTEGRATION.md) | for installers that ship the driver (e.g. Liberator) |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | |
 

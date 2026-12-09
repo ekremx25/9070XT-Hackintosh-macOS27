@@ -10,34 +10,29 @@ The package needs two binaries that are built for macOS 27; everything else is t
 `source/` is the main repo at tag **v0.1.3** with `patches/kernel-0.1.3-to-0.1.160.patch` and
 `patches/metal-0.1.3-macos27.patch` applied. `tools/check-source.sh` proves that (CI runs it on every change).
 
-## Kernel driver
+## Both binaries with one command
 
-Needs the Command Line Tools and [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK). Use a path without spaces:
-`make` splits paths at spaces.
-
-```bash
-make -C source/kernel/navi48-bringup -j3 all MKSDK=/path/to/MacKernelSDK
-cp source/kernel/navi48-bringup/Info-macos27.plist source/kernel/navi48-bringup/build/Navi48Bringup.kext/Contents/Info.plist
-codesign --force --sign - source/kernel/navi48-bringup/build/Navi48Bringup.kext
-```
-
-`Info-macos27.plist` is the driver's `Info.plist` without the two personalities that name Apple AMD drivers macOS 27 does not
-have. Rename the bundle to `Navi48Bringup27.kext` for the payload.
-
-## Metal executable
-
-Needs the Command Line Tools and the Vulkan headers (`vulkan/vulkan_core.h`). The macOS 26 build script
-(`source/metal/navi48metal/build.sh`) builds the whole bundle; for macOS 27 only the executable is needed:
+Needs the Command Line Tools with a macOS 26 SDK (`MacOSX26.x.sdk`, for the Metal executable: a macOS 27 SDK adds Metal 4 methods
+it does not implement), `python3`, [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK) and the Vulkan headers (a folder that
+holds `vulkan/vulkan_core.h`). Paths may contain spaces. `METAL_SDK=` names another SDK; `ONLY=kernel` or `ONLY=metal` builds one part.
 
 ```bash
-D=source/metal/navi48metal; O=build-metal27; mkdir -p $O
-grep -v -e '^#' -e '^$' $D/SOURCES | xargs -P 3 -I{} clang -I/path/to/vulkan/include -arch x86_64 -mmacosx-version-min=12.0 \
-  -fobjc-arc -O2 -Wall -Wextra -Werror -DN48_LAZY=1 -DN48_9D=1 -I$D -c $D/{} -o $O/{}.o
-clang -arch x86_64 -mmacosx-version-min=12.0 -fobjc-arc -bundle -framework Foundation -framework Metal -framework IOKit \
-  -framework IOSurface -o $O/Navi48Metal27 $(grep -v -e '^#' -e '^$' $D/SOURCES | sed "s|^|$O/|; s|$|.o|")
+MKSDK=/path/to/MacKernelSDK VK_INCLUDE=/path/to/vulkan/include tools/build-payload.sh
 ```
 
-The installer seals the bundle ad hoc on the target Mac.
+It writes `payload/Navi48Bringup27.kext` (with `Info-macos27.plist`, sealed ad hoc) and `payload/Navi48Metal27`, and prints their
+versions and UUIDs. `Info-macos27.plist` is the driver's `Info.plist` without the two personalities that name Apple AMD drivers
+macOS 27 does not have. The installer seals the Metal bundle ad hoc on the target Mac.
+
+The build is not bit for bit the same as a released one (dates, paths and local names differ). To check a release against your own
+build, compare the named symbols:
+
+```bash
+tools/compare-payload.sh "<DMG>/RDNA4 macOS 27 Install.app/Contents/Resources/Installer/payload/Navi48Metal27" payload/Navi48Metal27
+```
+
+A new Metal build has a new UUID: `install/install-27.sh` checks it, so set it there before building a package
+(see [Releasing](RELEASE.md)).
 
 ## Changing the macOS 27 patches
 

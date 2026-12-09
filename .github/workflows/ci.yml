@@ -24,6 +24,14 @@ jobs:
       - name: tools/lint.sh
         run: tools/lint.sh
 
+  tests:
+    name: Installer tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: tests/efi-27-test.sh
+        run: tests/efi-27-test.sh
+
   source:
     name: source/ = main repo tag + patches
     runs-on: ubuntu-latest
