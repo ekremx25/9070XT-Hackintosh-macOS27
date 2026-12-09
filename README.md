@@ -20,7 +20,7 @@ The RDNA4 driver ([9070XT-9060XT-Hackintosh-macOS](https://github.com/ekremx25/9
 | H.264 / HEVC hardware decoding | not yet (decoded on the CPU) |
 | HDR, VRR, rotation, a third display | in the driver, not tried on macOS 27 |
 | RX 9060 XT and other boards | not tried on macOS 27 |
-| Liberator | Beta 8, Beta 9 checked; Beta 10 not yet |
+| Liberator | Beta 8, Beta 9, Beta 10 |
 
 > **Experimental.** Tested on ONE machine: AMD Ryzen, RX 9070 XT, 4K 160 Hz + 1080p 165 Hz on DisplayPort.
 > Keep macOS 26 on another disk or volume: the installer runs there.

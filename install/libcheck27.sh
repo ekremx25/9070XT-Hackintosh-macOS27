@@ -38,8 +38,10 @@ case "$KURL$SURL" in https://github.com/nullmoth/liberator/releases/download/*ht
 NAME=${ASSET%.tar.gz}; NAME=${NAME#nullmoth-}
 
 # --- which Liberator macOS 27 has now
-m=$(md5 -q "$SYS/usr/libexec/a2x/a2xlaunch" 2>/dev/null)
-CUR=$(awk -v m="$m" '$1==m{print $2}' "$H/liberator-known.txt" 2>/dev/null); [ -n "$CUR" ] || CUR=${LIBERATOR:-}
+# the interpreter (a2xhost-cat) tells Beta 9 from Beta 10 (same launcher); the launcher line is the fallback for older kits
+mc=$(md5 -q "$SYS/usr/libexec/a2x/a2xhost-cat" 2>/dev/null); m=$(md5 -q "$SYS/usr/libexec/a2x/a2xlaunch" 2>/dev/null)
+CUR=$(awk -v m="cat:$mc" '$1==m{print $2; exit}' "$H/liberator-known.txt" 2>/dev/null)
+[ -n "$CUR" ] || CUR=$(awk -v m="$m" '$1==m{print $2; exit}' "$H/liberator-known.txt" 2>/dev/null); [ -n "$CUR" ] || CUR=${LIBERATOR:-}
 [ "$CUR" = "$NAME" ] && exit 0
 [ -e "$K/.refused-$NAME" ] && exit 0
 if [ -e "$K/.later-$NAME" ] && [ $(( $(date +%s) - $(stat -f %m "$K/.later-$NAME") )) -lt 86400 ]; then exit 0; fi

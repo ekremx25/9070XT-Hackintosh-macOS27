@@ -30,7 +30,7 @@ bid() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info
 FB=/Library/Extensions/RDNA4FB.kext; AC=/Library/Extensions/Navi48Accel.kext; SB=/Library/GPUBundles/Navi48Metal.bundle; N=/usr/local/navi48
 [ "$(v $FB)" = 0.0.60 ] && [ "$(v $AC)" = 0.0.25 ] && [ "$(v $SB)" = 286 ] || die "macOS 26 must run RDNA4 0.1.2 (RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286)"
 for f in pc-translate.py pc-translate.sh n48-translate-one n48-translate.sb spirv-val apps/n48appallow python/bin/python3; do [ -e "$N/$f" ] || die "$N/$f missing (RDNA4 0.1.2 install incomplete)"; done
-[ "$(dwarfdump --uuid "$PL/Navi48Metal27" 2>/dev/null | awk '{print $2}')" = 1BF996E6-01AE-3B18-9D91-908CB67188AF ] || die "payload/Navi48Metal27 is not the 0.1.2 macOS 27 build"
+[ "$(dwarfdump --uuid "$PL/Navi48Metal27" 2>/dev/null | awk '{print $2}')" = FAE1894E-DC45-3F35-A7BA-F55157FE751A ] || die "payload/Navi48Metal27 is not the macOS 27 build this package expects"
 SV="$SYS/System/Library/CoreServices/SystemVersion.plist"
 [ "$(plutil -extract ProductBuildVersion raw "$SV" 2>/dev/null)" = 26B123 ] || die "$SYS is not macOS 27.2 (26B123): the driver knows only that build"
 [ -d "$DATA/Library" ] && [ -d "$DATA/private/var" ] || die "$DATA is not a macOS Data volume"

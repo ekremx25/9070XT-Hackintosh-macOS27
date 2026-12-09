@@ -12,9 +12,10 @@ This folder is a copy of the macOS 26 driver source,
 | `kernel/navi48-bringup/Info-macos27.plist` (added) | - | The Info.plist of `Navi48Bringup27.kext`: the patched `Info.plist` without the personalities `Navi48AppleAccelExperiment` and `Navi48AppleHWServices` (they name Apple AMD drivers that macOS 27 does not have). |
 
 **Build state (9 Dec 2026).** The binaries in package 0.1.3 were built from the earlier base (tag v0.1.2 with the same changes).
-Both were built again from this folder: the kernel driver (0.1.160) and the Metal executable have the same functions and the same
-macOS 27 code; the differences are names the compiler gives to code across the new file borders. The next package ships the builds
-from this folder after they were booted on macOS 27.
+Both were built again from this folder: the kernel driver 0.1.160 (UUID `3A8F68C8-0398-3438-B574-0EB152A0148E`) and the Metal
+executable (UUID `FAE1894E-DC45-3F35-A7BA-F55157FE751A`) have the same functions and macOS 27 code as before; the differences are
+names the compiler gives to code across the new file borders. These two builds were booted on macOS 27 (Liberator Beta 10) on
+9 Dec 2026 and are the ones the installer expects (`install/install-27.sh` checks the Metal UUID).
 
 ## Which binary comes from which folder
 

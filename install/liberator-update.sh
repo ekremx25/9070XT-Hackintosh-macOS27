@@ -9,7 +9,7 @@
 #     are already there; Lilu, Bluetooth, NVIDIA and every other kext are left alone; old copies in EFI/RDNA4-pre-<kit>)
 #  3. install-27.sh again: the auxiliary collection linked with the kit's NMXAudio (audio driver) + RDNA4FB + Navi48Accel, the
 #     lw-gate line, Metal bundle, services; then efi-27.sh (our EFI entry + the owner's fan setting in the boot-args, unchanged when already there)
-# The kit's OpenCore config changes are NOT applied: check the release notes; Beta 8 -> Beta 9 had none.
+# The kit's OpenCore config changes are NOT applied: check the release notes; Beta 8 -> Beta 9 and Beta 9 -> Beta 10 had none (Beta 10 changed only the a2x interpreter).
 # Backups: <Data>/Library/RDNA4-27-backup-liberator/<kit>-<time>/ (bringup folder), Liberator's own run backup, install-27's backup.
 set -u
 die() { echo "STOP: $*" >&2; exit 1; }
@@ -73,4 +73,4 @@ echo "EFI: $n_rep Liberator kext(s) replaced"
 /bin/bash "$HERE/efi-27.sh" "$E" || die "efi-27 stopped"
 K="/Library/Application Support/RDNA4-27"
 [ -f "$K/state" ] && { grep -v '^LIBERATOR=' "$K/state" > "$K/state.new"; echo "LIBERATOR=$name" >> "$K/state.new"; mv -f "$K/state.new" "$K/state"; }
-echo "Liberator $name + RDNA4 0.1.2 ready on macOS 27: restart and boot macOS 27"
+echo "Liberator $name + RDNA4 ready on macOS 27: restart and boot macOS 27"

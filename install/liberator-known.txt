@@ -1,4 +1,10 @@
-# md5 of macOS 27's /usr/libexec/a2x/a2xlaunch -> the Liberator kit that put it there (used to tell which Liberator is installed)
+# Which Liberator kit put macOS 27's a2x files there (libcheck27.sh: is a newer Liberator out?).
+# "cat:<md5>" = md5 of /usr/libexec/a2x/a2xhost-cat (the interpreter: differs between every beta, checked first);
+# "<md5>"     = md5 of /usr/libexec/a2x/a2xlaunch (the launcher: the same in Beta 9 and Beta 10; fallback).
+cat:cba3acd1bb415d1ae3b6c3765b47a9b7 v3-kit-3.0.0-beta.7
+cat:06804d3bb4e67dcba9fea2a65b5dd979 v3-kit-3.0.0-beta.8
+cat:a35ec505f6af900bfac6306f641c9420 v3-kit-3.0.0-beta.9
+cat:34a926bc78375bd0a3376743b65c63ac v3-kit-3.0.0-beta.10
 ead1da13684d3696b2d691e32db31105 v3-kit-3.0.0-beta.7
 c899d491c994763532518d3d6bd86334 v3-kit-3.0.0-beta.8
 d81c21b63d945119817a690fd0a901dd v3-kit-3.0.0-beta.9
