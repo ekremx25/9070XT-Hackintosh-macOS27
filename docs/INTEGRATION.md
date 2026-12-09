@@ -15,10 +15,10 @@ macOS 27), `install/uninstall-27.sh`.
   cards a fan setting is needed (see "Settings").
 
 ## Where the binaries are
-- **Source:** `source/` (the macOS 26 driver source at v0.1.2 with the macOS 27 patches applied; see `source/MACOS27.md`).
+- **Source:** `source/` (the macOS 26 driver source at tag v0.1.3 with the macOS 27 patches applied; see `source/MACOS27.md` and [BUILDING.md](BUILDING.md)).
 - **Built for macOS 27:** in the release DMG, `RDNA4 macOS 27 Install.app/Contents/Resources/Installer/payload/`:
   `Navi48Bringup27.kext` (kernel driver 0.1.160) and `Navi48Metal27` (the Metal 286 executable for macOS 27).
-- **Taken from a macOS 26 install of RDNA4 0.1.2** by this installer (same binaries as on macOS 26; release 0.1.2 of
+- **Taken from a macOS 26 install of RDNA4 (0.1.2 or newer)** by this installer (same binaries as on macOS 26; releases of
   [9070XT-9060XT-Hackintosh-macOS](https://github.com/ekremx25/9070XT-9060XT-Hackintosh-macOS/releases)): `RDNA4FB.kext`,
   `Navi48Accel.kext`, `Navi48Metal.bundle` (its resources), `/usr/local/navi48`, `Navi48AV1Decoder.bundle`.
   An installer that does not want a macOS 26 install has to ship these itself (from that release or built from `source/`).

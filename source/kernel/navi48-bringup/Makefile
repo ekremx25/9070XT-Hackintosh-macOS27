@@ -1,14 +1,20 @@
 # Makefile — cross-compile Navi48Bringup.kext for x86_64 from any host.
-# Reuses RDNA4FB's MacKernelSDK. Targets macOS 11 ABI (loads on 11+, incl. Tahoe).
-#   make          build build/Navi48Bringup.kext
+# Targets the macOS 11 ABI (loads on 11+, incl. Tahoe). Needs acidanthera's MacKernelSDK:
+#   make MKSDK=/path/to/MacKernelSDK          build build/Navi48Bringup.kext
 #   make clean
+# Host unit tests: tests/run_tests.sh (or `make test` at the repository root).
 
 PRODUCT   := Navi48Bringup
 BUNDLE_ID := com.navi48.bringup
 ARCH      := x86_64
 DEPLOY    := 11.0
 SDK       := $(shell xcrun --sdk macosx --show-sdk-path)
-MKSDK     := ../RDNA4FB/MacKernelSDK
+MKSDK     ?= ../RDNA4FB/MacKernelSDK
+ifeq ($(wildcard $(MKSDK)/Headers),)
+  ifeq ($(filter clean,$(MAKECMDGOALS)),)
+    $(error MacKernelSDK not found at '$(MKSDK)': pass MKSDK=/path/to/MacKernelSDK (https://github.com/acidanthera/MacKernelSDK))
+  endif
+endif
 
 BUILD := build
 KEXT  := $(BUILD)/$(PRODUCT).kext
@@ -17,7 +23,7 @@ EXEC  := $(KEXT)/Contents/MacOS/$(PRODUCT)
 CXX := clang++
 CC  := clang
 
-CXX_SRCS := src/Navi48Bringup.cpp src/Navi48UserClient.cpp src/Navi48NativeClient.cpp src/Navi48MetalNub.cpp src/Navi48DisplayNub.cpp src/ipdiscovery.cpp src/psp.cpp $(wildcard src/amd/*.cpp) $(wildcard src/apple/*.cpp) $(wildcard src/dcn/*.cpp)
+CXX_SRCS := src/Navi48Bringup.cpp src/Navi48BringupSdma.cpp src/Navi48BringupScanout.cpp src/Navi48BringupVram.cpp src/Navi48UserClient.cpp src/Navi48NativeClient.cpp src/Navi48MetalNub.cpp src/Navi48DisplayNub.cpp src/ipdiscovery.cpp src/psp.cpp $(wildcard src/amd/*.cpp) $(wildcard src/apple/*.cpp) $(wildcard src/dcn/*.cpp)
 # Firmware blobs (firmware/*.bin, tracked) are embedded as C arrays generated at build
 # time into src/fw/ (gitignored) by tools/embed-firmware.py: symbol fw_<blob>[] + fw_<blob>_size.
 FW_BINS  := $(wildcard firmware/*.bin)
@@ -64,17 +70,16 @@ $(FW_STUB_SRCS): src/fw/fw_%.c: Makefile
 	  'const uint8_t fw_$*[64] __attribute__((aligned(64))) = { 0 };' > $@
 	@echo "note: firmware/$*.bin absent - embedded an empty blob (optional, fail-closed)"
 # xlat12 (the gfx10.3->gfx12 render-state translator) is one source of truth in ../xlat12,
-# tested by `make -C src/xlat12`; compiled into the kext here with an explicit rule so it is not
+# tested by `make -C ../xlat12 test`; compiled into the kext here with an explicit rule so it is not
 # duplicated. Plain C, no libc beyond stdint (MacKernelSDK provides <stdint.h>).
 XLAT12_DIR := ../xlat12
 # shadercache (the hash-keyed gfx1201 shader cache, milestone 3) is the same arrangement as
-# xlat12: one source of truth in ../shadercache, tested by `make -C src/shadercache test` and
-# `kextcheck`, compiled in here with an explicit rule rather than duplicated.
+# xlat12: one source of truth in ../shadercache (its host tests are not in this tree),
+# compiled in here with an explicit rule rather than duplicated.
 SHADERCACHE_DIR := ../shadercache
 # dcn41 (the DCN 4.1 display register layer and its write allowlist) is the same arrangement
-# as xlat12 and shadercache: one source of truth in ../dcn41, tested on the host Mac by
-# `python3 tools/dcn41/build.py all` (unit + planted-defect control + C++17 + kextcheck),
-# compiled in here rather than duplicated. Plain C11, no libc beyond stdint/stdbool/stddef.
+# as xlat12 and shadercache: one source of truth in ../dcn41 (its host test driver,
+# tools/dcn41/build.py, is not in this tree), compiled in here rather than duplicated. Plain C11, no libc beyond stdint/stdbool/stddef.
 DCN41_DIR := ../dcn41
 DCN41_SRCS := $(wildcard $(DCN41_DIR)/*.c)
 DCN41_OBJS := $(patsubst $(DCN41_DIR)/%.c,$(BUILD)/dcn41/%.o,$(DCN41_SRCS))
@@ -120,8 +125,9 @@ COMMON := -arch $(ARCH) -target $(ARCH)-apple-macos$(DEPLOY) -isysroot $(SDK) \
   -I$(MKSDK)/Headers -Isrc -Isrc/amd -I$(XLAT12_DIR) -I$(SHADERCACHE_DIR) -I$(DCN41_DIR) -I$(DML_DIR) -mmacosx-version-min=$(DEPLOY) \
   -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT \
   -D_FORTIFY_SOURCE=0 -nostdinc -fno-builtin -fno-common -fno-stack-protector \
-  -mkernel -fapple-kext -Wall -Os -g
-CXXFLAGS := $(COMMON) -std=c++17 -fno-exceptions -fno-rtti -fcheck-new -fno-c++-static-destructors -fstack-usage
+  -mkernel -Wall -Os -g
+# -fapple-kext is C++-only (clang ignores it for C, with a warning per file)
+CXXFLAGS := $(COMMON) -fapple-kext -std=c++17 -fno-exceptions -fno-rtti -fcheck-new -fno-c++-static-destructors -fstack-usage
 # 0.0.948: every PE_parse_boot_argn of the driver reads through the cache (src/n48_bootarg_cache.h)
 CXXFLAGS += -include src/n48_bootarg_cache.h
 CFLAGS   := $(COMMON)

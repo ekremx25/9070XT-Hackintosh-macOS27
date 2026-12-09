@@ -2,32 +2,35 @@
 #ifndef N48_RT_DECLARED
 #define N48_RT_DECLARED
 #include "n48_rt.h"
-static BOOL n48rt_enabled;
+N48_SHARED extern BOOL n48rt_enabled;
 /* Reviewer (Metal 75): n48rt_enabled is true in EVERY Metal 3 process on this card (RADV has the extensions), so the hooks on the draw /
  * dispatch / descriptor paths are keyed on n48rt_live instead: set once the process creates its first acceleration structure, asks for its
  * sizes, opens an acceleration encoder or makes a ray pipeline. Until then they cost one load of this flag. (The CPU-snapshot rule's
  * "a GPU encoder came first" mark was missing before the first ray call. M76 rejects CPU snapshots on command buffers created
  * before the activation epoch; this costs nothing on ordinary encoder/draw paths.) */
-static _Atomic BOOL n48rt_live;
-static uint64_t n48rt_epoch;
-static void n48_rt_activate(void);
-static void n48_rt_prepare(VkDeviceCreateInfo *,const char **);
-static void n48_rt_load(void);
-static BOOL n48_rt_hidden_selector(Class,SEL);
-static BOOL n48_rt_use(id,id,NSUInteger);
-static void n48_rt_gpu_encoder(id);
-static BOOL n48_rt_fill(id,VkDescriptorSet,const void *,uint32_t,const void *);
-static NSData *n48_rt_spv(id,const char *,NSError **,NSString **,NSDictionary **,BOOL *);
-static void n48_rt_pipeline(id,NSDictionary *,unsigned);
-static BOOL n48_rt_check(id,const void *,unsigned,id);
-static BOOL n48_rt_special(const void *,const void *);
-static BOOL n48_rt_is_ray(id);
-static BOOL n48_rt_has_pipeline(id);
-static BOOL n48_rt_bridge_ready(void);
-static void n48_rt_link_clear(int);
-static void n48_rt_link_failure(int,id,NSString *);
+N48_SHARED extern _Atomic BOOL n48rt_live;
+N48_SHARED extern uint64_t n48rt_epoch;
+N48_SHARED void n48_rt_activate(void);
+N48_SHARED void n48_rt_prepare(VkDeviceCreateInfo *,const char **);
+N48_SHARED void n48_rt_load(void);
+N48_SHARED BOOL n48_rt_hidden_selector(Class,SEL);
+N48_SHARED BOOL n48_rt_use(id,id,NSUInteger);
+N48_SHARED void n48_rt_gpu_encoder(id);
+N48_SHARED BOOL n48_rt_fill(id,VkDescriptorSet,const void *,uint32_t,const void *);
+N48_SHARED NSData *n48_rt_spv(id,const char *,NSError **,NSString **,NSDictionary **,BOOL *);
+N48_SHARED void n48_rt_pipeline(id,NSDictionary *,unsigned);
+N48_SHARED BOOL n48_rt_check(id,const void *,unsigned,id);
+N48_SHARED BOOL n48_rt_special(const void *,const void *);
+N48_SHARED BOOL n48_rt_is_ray(id);
+N48_SHARED BOOL n48_rt_has_pipeline(id);
+N48_SHARED BOOL n48_rt_bridge_ready(void);
+N48_SHARED void n48_rt_link_clear(int);
+N48_SHARED void n48_rt_link_failure(int,id,NSString *);
 #else
-static void n48_rt_activate(void) { static dispatch_once_t once;dispatch_once(&once,^{n48rt_epoch=n48_now();n48rt_live=YES;}); }
+BOOL n48rt_enabled;
+_Atomic BOOL n48rt_live;
+uint64_t n48rt_epoch;
+void n48_rt_activate(void) { static dispatch_once_t once;dispatch_once(&once,^{n48rt_epoch=n48_now();n48rt_live=YES;}); }
 _Static_assert(sizeof(MTLAccelerationStructureInstanceDescriptor)==64 &&
     sizeof(MTLAccelerationStructureUserIDInstanceDescriptor)==68 &&
     offsetof(MTLAccelerationStructureInstanceDescriptor,options)==48 &&
@@ -48,7 +51,7 @@ static VkPhysicalDeviceAccelerationStructurePropertiesKHR n48rt_limits;
 #define N48RT_DECL(n) static PFN_##n n48rt_##n;
 N48RT_FUNCS(N48RT_DECL)
 #undef N48RT_DECL
-static void n48_rt_prepare(VkDeviceCreateInfo *ci,const char **names) {
+void n48_rt_prepare(VkDeviceCreateInfo *ci,const char **names) {
     if(n48_m3_status()!=N48M3_ENABLED || !N48R.m3.addresses || !vkGetPhysicalDeviceFeatures2 || !vkGetPhysicalDeviceProperties2)return;
     uint32_t count=0; if(vkEnumerateDeviceExtensionProperties(N48R.pd,NULL,&count,NULL)!=VK_SUCCESS || count>4096)return;
     VkExtensionProperties *ext=calloc(count?count:1,sizeof *ext);if(!ext)return;
@@ -75,7 +78,7 @@ static void n48_rt_prepare(VkDeviceCreateInfo *ci,const char **names) {
     n48rt_limits=(VkPhysicalDeviceAccelerationStructurePropertiesKHR){.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
     VkPhysicalDeviceProperties2 p={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,.pNext=&n48rt_limits};vkGetPhysicalDeviceProperties2(N48R.pd,&p);
 }
-static void n48_rt_load(void) {
+void n48_rt_load(void) {
     if(!n48rt_enabled)return;
     if(!N48R.m3.addresses || !vkGetDeviceProcAddr){n48rt_enabled=NO;return;}
 #define N48RT_LOAD(n) n48rt_##n=(PFN_##n)vkGetDeviceProcAddr(N48R.dev,#n);if(!n48rt_##n)n48rt_enabled=NO;
@@ -83,15 +86,15 @@ static void n48_rt_load(void) {
 #undef N48RT_LOAD
 }
 static __thread void *n48rt_link_errors[3];
-static void n48_rt_link_clear(int slot){if(n48rt_link_errors[slot]){CFRelease(n48rt_link_errors[slot]);n48rt_link_errors[slot]=NULL;}}
-static void n48_rt_link_failure(int slot,id fn,NSString *why){if(n48_m3_status()!=N48M3_ENABLED || !fn)return;n48_rt_link_clear(slot);n48rt_link_errors[slot]=(void *)CFBridgingRetain(@{@"fn":fn,@"why":why});}
+void n48_rt_link_clear(int slot){if(n48rt_link_errors[slot]){CFRelease(n48rt_link_errors[slot]);n48rt_link_errors[slot]=NULL;}}
+void n48_rt_link_failure(int slot,id fn,NSString *why){if(n48_m3_status()!=N48M3_ENABLED || !fn)return;n48_rt_link_clear(slot);n48rt_link_errors[slot]=(void *)CFBridgingRetain(@{@"fn":fn,@"why":why});}
 static char n48rt_gpu_key,n48rt_pipeline_key,n48rt_ray_key,n48rt_writes_key;
-static BOOL n48_rt_is_ray(id f){return n48_m3_status()==N48M3_ENABLED && [objc_getAssociatedObject(f,&n48rt_ray_key) boolValue];}
-static BOOL n48_rt_has_pipeline(id p){return n48rt_live && objc_getAssociatedObject(p,&n48rt_pipeline_key)!=nil;}
+BOOL n48_rt_is_ray(id f){return n48_m3_status()==N48M3_ENABLED && [objc_getAssociatedObject(f,&n48rt_ray_key) boolValue];}
+BOOL n48_rt_has_pipeline(id p){return n48rt_live && objc_getAssociatedObject(p,&n48rt_pipeline_key)!=nil;}
 static void n48_rt_write(id cb,id b){NSMutableSet *set=objc_getAssociatedObject(cb,&n48rt_writes_key);if(!set){set=[NSMutableSet set];objc_setAssociatedObject(cb,&n48rt_writes_key,set,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}[set addObject:b];}
 static BOOL n48_rt_cpu_unsafe(id cb,id b){return [cb n48TBegin]<=n48rt_epoch || objc_getAssociatedObject(cb,&n48rt_gpu_key)!=nil || [objc_getAssociatedObject(cb,&n48rt_writes_key) containsObject:b];}
-static void n48_rt_gpu_encoder(id cb) { if(n48rt_live)objc_setAssociatedObject(cb,&n48rt_gpu_key,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-static BOOL n48_rt_hidden_selector(Class cls,SEL sel) {
+void n48_rt_gpu_encoder(id cb) { if(n48rt_live)objc_setAssociatedObject(cb,&n48rt_gpu_key,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+BOOL n48_rt_hidden_selector(Class cls,SEL sel) {
     (void)cls;if(n48_m3_status()==N48M3_ENABLED)return NO;
     const char *s=sel_getName(sel);
     return strstr(s,"AccelerationStructure") || strstr(s,"accelerationStructure") || strstr(s,"IntersectionFunctionTable") || !strncmp(s,"functionHandleWithFunction",26) || !strncmp(s,"supportsRaytracing",18) || !strcmp(s,"supportsPrimitiveMotionBlur");
@@ -101,7 +104,7 @@ static BOOL n48_rt_hidden_selector(Class cls,SEL sel) {
 @interface N48RTStorage : N48Buffer {
 @public VkAccelerationStructureKHR bottom,top; uint64_t bottomSize,topOffset,topSize,scratch;
     BOOL primitive,canRefit,referencedAsChild; uint32_t tableSpan,geometries; N48Buffer *users; NSArray *children; NSData *shape;
-    N48Buffer *motionRecord,*motionDir;   // Metal 262: a motion BLAS's keyframe record; the directory bound at buffer index 30
+    N48Buffer *motionRecord,*motionDir;   // A motion BLAS's keyframe record; the directory bound at buffer index 30
 }
 @end
 @implementation N48RTStorage
@@ -252,7 +255,7 @@ static N48RTPlan *n48_rt_plan(id dev,MTLAccelerationStructureDescriptor *descrip
             if(a.intersectionFunctionTableOffset!=i)RT_BAD(@"Metal 72: geometry table offsets must equal geometry indices");
             g[i]=(VkAccelerationStructureGeometryKHR){.sType=VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,.flags=(a.opaque?VK_GEOMETRY_OPAQUE_BIT_KHR:0)|(!a.allowDuplicateIntersectionFunctionInvocation?VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR:0)};
             NSUInteger primitives=0;
-            if(K && [a isKindOfClass:[MTLAccelerationStructureMotionTriangleGeometryDescriptor class]]) {   // Metal 262: boxes + keyframe record
+            if(K && [a isKindOfClass:[MTLAccelerationStructureMotionTriangleGeometryDescriptor class]]) {   // Boxes + keyframe record
                 MTLAccelerationStructureMotionTriangleGeometryDescriptor *t=(id)a;primitives=t.triangleCount;const NSUInteger stride=t.vertexStride?:12;
                 if(primitives>N48RT_MAX_PRIMITIVES || t.vertexFormat!=MTLAttributeFormatFloat3 || stride%4 || t.vertexBuffers.count!=K)RT_BAD(@"Metal 262: motion triangles require float3, aligned stride, bounded count and one vertex buffer per keyframe");
                 g[i].geometryType=VK_GEOMETRY_TYPE_AABBS_KHR;g[i].geometry.aabbs=(VkAccelerationStructureGeometryAabbsDataKHR){.sType=VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_AABBS_DATA_KHR,.stride=24};
@@ -289,7 +292,7 @@ static N48RTPlan *n48_rt_plan(id dev,MTLAccelerationStructureDescriptor *descrip
             totalPrimitives+=primitives;if(totalPrimitives>N48RT_MAX_PRIMITIVES || totalPrimitives>n48rt_limits.maxPrimitiveCount)RT_BAD(@"Metal 72: primitive count outside limits");
             counts[i]=(uint32_t)primitives;ranges[i].primitiveCount=counts[i];
         }
-        if(mrec) {   // Metal 262: the record becomes a GPU buffer the directory points at
+        if(mrec) {   // The record becomes a GPU buffer the directory points at
             ((uint32_t *)mrec.mutableBytes)[0]=(uint32_t)n;
             p->motionRecord=[[N48Buffer alloc]initWithDevice:dev length:mrec.length options:0 error:NULL];
             if(!p->motionRecord || ![p->motionRecord contents] || ![p->motionRecord n48M3Address])RT_BAD(@"Metal 262: motion record allocation failed");
@@ -318,7 +321,7 @@ static N48RTPlan *n48_rt_plan(id dev,MTLAccelerationStructureDescriptor *descrip
                 if(end>N48RT_MAX_TABLE || !n48rt_pack((n48rt_instance *)[p->instances contents]+i,src,(unsigned)d.instanceTransformationMatrixLayout,fields[0],fields[1],fields[2],uid,n48_rt_address(v,YES)))RT_BAD(@"Metal 72: invalid instance transform/flags/mask/table offset");
                 ((uint32_t *)[p->users contents])[i]=uid;p->tableSpan=MAX(p->tableSpan,(uint32_t)end);[p->refs addObject:v];
             }
-            // Metal 262: instances of motion structures -> the directory of their records (p->refs[i] is instance i's child)
+            // Instances of motion structures -> the directory of their records (p->refs[i] is instance i's child)
             BOOL anyMotion=NO;for(N48RTStorage *v in p->refs)anyMotion|=v->motionRecord!=nil;
             if(anyMotion) {
                 NSArray *kids=[p->refs copy];
@@ -393,7 +396,7 @@ static N48RTStorage *n48_rt_storage(id dev,NSUInteger capacity,N48RTPlan *p) {
         n48_rt_barrier(_cb);n48rt_vkCmdBuildAccelerationStructuresKHR([_cb vk],1,&b,&ranges);
     }
     n48_rt_barrier(_cb);v->users=p->users;v->children=[p->refs copy];
-    if(p->primitive && p->motionRecord) {   // Metal 262: a directly bound motion structure is instance 0 of its identity TLAS
+    if(p->primitive && p->motionRecord) {   // A directly bound motion structure is instance 0 of its identity TLAS
         N48Buffer *rec=p->motionRecord;v->motionRecord=rec;v->motionDir=n48mb_dir([_cb device],1,^uint64_t(NSUInteger i){(void)i;return [rec n48M3Address];});
         if(!v->motionDir){[_cb n48Fail:@"Metal 262: motion directory allocation failed"];return;}
     } else if(!p->primitive)v->motionDir=p->motionDir;
@@ -552,7 +555,7 @@ static N48RTStorage *n48_rt_storage(id dev,NSUInteger capacity,N48RTPlan *p) {
     }
 }
 @end
-static BOOL n48_rt_use(id cb,id r,NSUInteger usage) {
+BOOL n48_rt_use(id cb,id r,NSUInteger usage) {
     if(!n48rt_live || n48_m3_status()!=N48M3_ENABLED)return NO;
     if([r isKindOfClass:[N48IntersectionTable class]]) {
         N48IntersectionTable *t=r;
@@ -564,7 +567,7 @@ static BOOL n48_rt_use(id cb,id r,NSUInteger usage) {
     if(!n48rt_enabled || a->owner!=[cb device] || !a->storage || usage!=MTLResourceUsageRead){[cb n48Fail:@"Metal 72: useResource requires built local AS and Read usage"];return YES;}
     [cb n48Retain:a->storage];[cb n48Retain:a];return YES;
 }
-static void n48_rt_pipeline(id p,NSDictionary *meta,unsigned stage) {
+void n48_rt_pipeline(id p,NSDictionary *meta,unsigned stage) {
     if(n48_m3_status()!=N48M3_ENABLED || !meta[@"rt72"])return;
     NSMutableDictionary *stages=objc_getAssociatedObject(p,&n48rt_pipeline_key);
     if(!stages){stages=[NSMutableDictionary dictionary];objc_setAssociatedObject(p,&n48rt_pipeline_key,stages,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
@@ -615,7 +618,7 @@ static id n48_rt_table(id p,id dev,unsigned stage,MTLIntersectionFunctionTableDe
 - (void)setVertexIntersectionFunctionTable:(id)t atBufferIndex:(NSUInteger)i {[self n48RTSetTable:t index:i fragment:NO];}
 - (void)setFragmentIntersectionFunctionTable:(id)t atBufferIndex:(NSUInteger)i {[self n48RTSetTable:t index:i fragment:YES];}
 @end
-static BOOL n48_rt_check(id p,const void *opaque,unsigned stage,id cb) {
+BOOL n48_rt_check(id p,const void *opaque,unsigned stage,id cb) {
     if(!n48rt_live)return YES;
     NSDictionary *c=n48_rt_contract(p,stage);const N48StageState *st=opaque;
     if(!c)return YES;
@@ -631,14 +634,14 @@ static BOOL n48_rt_check(id p,const void *opaque,unsigned stage,id cb) {
     }
     return YES;
 }
-static BOOL n48_rt_special(const void *binding,const void *state) {
+BOOL n48_rt_special(const void *binding,const void *state) {
     if(!n48rt_live)return NO;const N48PB *p=binding;const N48StageState *s=state;
     if(p->type==VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR)return YES;
     if(p->binding==31){for(unsigned i=0;i<31;i++)if([s->buf[i].b isKindOfClass:[N48RTStorage class]])return YES;return NO;}
-    if(p->binding==30 && !s->buf[30].b && p->type==VK_DESCRIPTOR_TYPE_STORAGE_BUFFER){for(unsigned i=0;i<30;i++)if([s->buf[i].b isKindOfClass:[N48RTStorage class]])return YES;return NO;}   // Metal 262: the motion directory
+    if(p->binding==30 && !s->buf[30].b && p->type==VK_DESCRIPTOR_TYPE_STORAGE_BUFFER){for(unsigned i=0;i<30;i++)if([s->buf[i].b isKindOfClass:[N48RTStorage class]])return YES;return NO;}   // The motion directory
     return p->binding<31 && [s->buf[p->binding].b isKindOfClass:[N48RTTableBuffer class]];
 }
-static BOOL n48_rt_fill(id cb,VkDescriptorSet set,const void *bindings,uint32_t n,const void *state) {
+BOOL n48_rt_fill(id cb,VkDescriptorSet set,const void *bindings,uint32_t n,const void *state) {
     const N48PB *pb=bindings;const N48StageState *st=state;
     if(!n48rt_enabled){for(uint32_t i=0;i<n;i++)if(pb[i].type==VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR){[cb n48Fail:@"Metal 72: ray-query feature disabled"];return NO;}return YES;}
     if(!n48rt_live)return YES;   // reviewer: no acceleration structure exists in this process, so no descriptor of that type can be reached
@@ -654,7 +657,7 @@ static BOOL n48_rt_fill(id cb,VkDescriptorSet set,const void *bindings,uint32_t 
         if(pb[i].type!=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER || pb[i].count!=1){[cb n48Fail:@"Metal 72: invalid user/table descriptor"];return NO;}
         N48Buffer *b=nil;NSUInteger off=0,length=0;
         if(pb[i].binding==31){if(!as || !as->users){[cb n48Fail:@"Metal 72: missing user-ID table"];return NO;}b=as->users;length=[b length];}
-        else if(pb[i].binding==30 && !st->buf[30].b) {   // Metal 262: the bound structure's motion directory, or an empty one (count 0)
+        else if(pb[i].binding==30 && !st->buf[30].b) {   // The bound structure's motion directory, or an empty one (count 0)
             b=as?as->motionDir:nil;
             if(!b){static N48Buffer *empty;static dispatch_once_t once;id dev=[cb device];dispatch_once(&once,^{empty=[[N48Buffer alloc]initWithDevice:dev length:16 options:0 error:NULL];if([empty contents])memset([empty contents],0,16);});b=empty;}
             if(!b){[cb n48Fail:@"Metal 262: missing motion directory"];return NO;}length=[b length];
@@ -676,14 +679,14 @@ static BOOL n48_rt_fill(id cb,VkDescriptorSet set,const void *bindings,uint32_t 
 @end
 static n48x_xlib n48rt_xlib;
 static int (*n48rt_translate)(const uint8_t *,size_t,uint8_t **,size_t *,uint8_t **,size_t *,char *,size_t);
-static BOOL n48_rt_bridge_ready(void) {
+BOOL n48_rt_bridge_ready(void) {
     static dispatch_once_t once;static char why[512];dispatch_once(&once,^{if(!n48x_xlib_load(&n48rt_xlib,n48x_xlib_path().fileSystemRepresentation,why,sizeof why))*(void **)&n48rt_translate=dlsym(n48rt_xlib.h,n48_m4_status()==N48M4_ENABLED?"n48x_translate_ray_m99_v1":"n48x_translate_ray_v1");});
     return n48rt_translate!=NULL;
 }
 static void *n48_rt_worker(void *opaque) {N48MeshJob *j=opaque;j->rc=n48rt_translate(j->request,j->length,&j->blob,&j->blobLen,&j->meta,&j->metaLen,j->why,sizeof j->why);return NULL;}
-static NSData *n48_rt_spv(id fn,const char *role,NSError **error,NSString **name,NSDictionary **meta,BOOL *handled) {
+NSData *n48_rt_spv(id fn,const char *role,NSError **error,NSString **name,NSDictionary **meta,BOOL *handled) {
     *handled=NO;if(n48_m3_status()!=N48M3_ENABLED || !n48x_active() || !fn)return nil;
-    // Reviewer (Metal 75): this runs for EVERY shader lookup of a Metal 3 application, and printing the AIR costs far more than a cache hit.
+    // Reviewer: this runs for EVERY shader lookup of a Metal 3 application, and printing the AIR costs far more than a cache hit.
     // AIR bitcode keeps symbol names as plain bytes (checked on the run-time compiler's output and on MPS's shipped kernels): when the
     // function's own name is found that way and neither intersection intrinsic name is, the function is not a ray function. Bitcode whose
     // names are not plain bytes (the entry name is not found) still takes the exact, slow test below.

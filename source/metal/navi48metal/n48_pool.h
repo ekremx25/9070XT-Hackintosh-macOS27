@@ -1,4 +1,4 @@
-// n48_pool.h: P1 "memory pooling" decisions as plain C (no Vulkan, no Foundation; host test: test-pool.c). Navi48Device.m does the Vulkan calls and holds ONE mutex
+// n48_pool.h: P1 "memory pooling" decisions as plain C (no Vulkan, no Foundation; host test: test-pool.c). Navi48CoreDevice.m does the Vulkan calls and holds ONE mutex
 // around every call into this header. Time is a parameter (ns) so the tests control it.
 //
 //  (a) FENCE.  `submitted` is a monotonic serial taken when a command buffer is handed to vkQueueSubmit; `completed` is the highest S such that every command buffer
@@ -44,7 +44,7 @@ typedef struct {
     uint64_t *hv, *hs; size_t hh, hn, hc;                                    // (d) handle FIFO
     // statistics
     uint64_t subAlloc, subFree, subHit, slabNew, slabRel, recHit, recMiss, recRel, dpReuse, dpCreate, avoided, directAlloc;
-    uint64_t recMax, recCap, deferMax;   // Metal 204: the recycle / defer limits (N48P_REC_MAX / N48P_REC_CAP / N48P_DEFER_MAX unless the caller raises them)
+    uint64_t recMax, recCap, deferMax;   // The recycle / defer limits (N48P_REC_MAX / N48P_REC_CAP / N48P_DEFER_MAX unless the caller raises them)
 } n48p_pool;
 
 static inline void n48p_init(n48p_pool *p, int on) { memset(p, 0, sizeof *p); p->on = on; p->recMax = N48P_REC_MAX; p->recCap = N48P_REC_CAP; p->deferMax = N48P_DEFER_MAX; }

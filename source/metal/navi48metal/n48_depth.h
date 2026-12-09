@@ -1,6 +1,6 @@
 // n48_depth.h (bundle 10): the pure decisions for depth/stencil textures, depth/stencil pipeline state, MSAA and multisample resolve.
-// Pure C (no Metal / Vulkan headers): the numeric values are asserted against the real enums in Navi48Device.m with _Static_assert, and the header is host-tested by test-depth.c
-// (tables, plus source pins that tie the REAL Navi48Device.m to these functions) and used by test-vkimage.c (the MoltenVK call-shape tests) and by the bundle itself.
+// Pure C (no Metal / Vulkan headers): the numeric values are asserted against the real enums in Navi48Buffer.m with _Static_assert, and the header is host-tested by test-depth.c
+// (tables, plus source pins that tie the REAL bundle sources to these functions) and used by test-vkimage.c (the MoltenVK call-shape tests) and by the bundle itself.
 // an internal design note, "App crash study" (2) Risk and "Safari study" W6: depth/stencil attachments and MSAA are the next walls after the cube texture.
 //
 // Rule that binds this file: nothing a build-9 client could do changes.  A colour-only pipeline gets the key 0 (no depth/stencil state), the same three dynamic states,
@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// ---- Metal pixel formats and the Vulkan formats they map to (asserted in Navi48Device.m) ----
+// ---- Metal pixel formats and the Vulkan formats they map to (asserted in Navi48Buffer.m) ----
 enum { N48DP_MTL_DEPTH16 = 250, N48DP_MTL_DEPTH32 = 252, N48DP_MTL_STENCIL8 = 253, N48DP_MTL_D24S8 = 255, N48DP_MTL_D32S8 = 260, N48DP_MTL_X32S8 = 261, N48DP_MTL_X24S8 = 262 };
 enum { N48DP_VK_D16 = 124, N48DP_VK_D32 = 126, N48DP_VK_S8 = 127, N48DP_VK_D32S8 = 130 };
 enum { N48DP_ASP_COLOR = 1, N48DP_ASP_DEPTH = 2, N48DP_ASP_STENCIL = 4 };                     // VkImageAspectFlagBits
@@ -49,7 +49,7 @@ static inline unsigned n48dp_copy_aspect(unsigned aspects) { return (aspects == 
 
 // Texture descriptor rules for the depth/stencil formats.  feats = the device's optimalTilingFeatures for the format.  1 = accepted; 0 with *why.
 static inline int n48dp_check(unsigned long texType, unsigned long usage, unsigned long storage, unsigned feats, const char **why) {
-    /* Metal 145 (tests/suite formats_create, depth_array_cube): 2D arrays, cubes and cube arrays are accepted too. They are what engines use
+    /* Metal 145 (tests/card/suite formats_create, depth_array_cube): 2D arrays, cubes and cube arrays are accepted too. They are what engines use
      * for cascaded and point-light shadow maps; the image, the per-layer attachment view (n48AttViewLevel:layer:) and the layered sampling
      * view were already written for every layered type, and the translator knows depth2d_array / depthcube. 1D and 3D stay refused. */
     if (texType != N48DP_T_2D && texType != N48DP_T_2DMS && texType != 3 /* 2DArray */ && texType != 5 /* Cube */ && texType != 6 /* CubeArray */) {
@@ -119,7 +119,7 @@ static inline void n48rp_ds(unsigned texAspects, int hasDepthDesc, unsigned dept
     o->undefinedInitial = layoutUndefined || ((!hd || dl != N48VK_LOAD) && (!hs || sl != N48VK_LOAD));
 }
 
-// Metal 123: A DEPTH / STENCIL TEXTURE THAT WAS NEVER WRITTEN READS AS ZEROS (the rule Metal 45 gave colour textures). Metal leaves a new
+// A DEPTH / STENCIL TEXTURE THAT WAS NEVER WRITTEN READS AS ZEROS (the rule Metal 45 gave colour textures). Metal leaves a new
 // texture's contents undefined, but macOS drivers hand out zero-filled memory and RenderBox relies on it: the pass that draws a shadow's
 // shape opens a brand-new stencil texture with loadAction Load. n48rp_ds turned that load into DONT_CARE, the stencil kept whatever the
 // recycled memory held, the path's stencil counting started from garbage and the shadow was missing (Microsoft Edge's icon, 16 Nov 2026).
@@ -131,13 +131,13 @@ static inline void n48rp_ds_fresh(unsigned texAspects, int hasDepthDesc, unsigne
     o->depthZero = o->stencilZero = 0;
     if (!layoutUndefined || !freshZero) return;
     const int hd = (texAspects & N48DP_ASP_DEPTH) != 0, hs = (texAspects & N48DP_ASP_STENCIL) != 0;
-    // Metal 124: DontCare too (on the macOS drivers it leaves a new texture's zero-filled memory as it is); only a descriptor's own Clear keeps its value.
+    // DontCare too (on the macOS drivers it leaves a new texture's zero-filled memory as it is); only a descriptor's own Clear keeps its value.
     if (hd && (!hasDepthDesc || depthLoad != N48LA_CLEAR)) { o->ops.depthLoad = N48VK_CLEAR; o->depthZero = 1; }
     if (hs && (!hasStencilDesc || stencilLoad != N48LA_CLEAR)) { o->ops.stencilLoad = N48VK_CLEAR; o->stencilZero = 1; }
 }
 
 // ---- depth/stencil pipeline state ----
-// MTLCompareFunction -> VkCompareOp and MTLStencilOperation -> VkStencilOp (written out, not assumed equal; the numbering is asserted in Navi48Device.m).
+// MTLCompareFunction -> VkCompareOp and MTLStencilOperation -> VkStencilOp (written out, not assumed equal; the numbering is asserted in Navi48Buffer.m).
 enum { N48DS_CMP_NEVER = 0, N48DS_CMP_LESS = 1, N48DS_CMP_EQUAL = 2, N48DS_CMP_LE = 3, N48DS_CMP_GREATER = 4, N48DS_CMP_NE = 5, N48DS_CMP_GE = 6, N48DS_CMP_ALWAYS = 7 };
 enum { N48DS_OP_KEEP = 0, N48DS_OP_ZERO = 1, N48DS_OP_REPLACE = 2, N48DS_OP_INC_CLAMP = 3, N48DS_OP_DEC_CLAMP = 4, N48DS_OP_INVERT = 5, N48DS_OP_INC_WRAP = 6, N48DS_OP_DEC_WRAP = 7 };
 static inline unsigned n48ds_cmp(unsigned long m) {

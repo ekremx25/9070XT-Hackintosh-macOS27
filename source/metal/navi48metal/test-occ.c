@@ -1,13 +1,14 @@
-// test-occ.c: host test of n48_occ.h (P2, build 18) plus source pins on Navi48Device.m for the glue.
-// Build/run (from this directory):  cc -O1 -Wall -Wextra -Werror -o /tmp/test-occ test-occ.c && /tmp/test-occ .      (argv[1] = the directory holding Navi48Device.m, default ".")
+// test-occ.c: host test of n48_occ.h (P2, build 18) plus source pins on the bundle sources for the glue.
+// Build/run (from this directory):  cc -O1 -Wall -Wextra -Werror -o /tmp/test-occ test-occ.c && /tmp/test-occ .      (argv[1] = the directory holding the bundle sources, default ".")
 //
 // The first half REPLAYS THE MEASUREMENTS made on the host Mac's real Apple Metal (test-occlusion-semantics.m, experiments E1..E9) through a tiny executor that does what N48RenderEncoder does with the
 // decisions (set -> maybe end the query; draw -> maybe begin a query and count samples into the newest open interval; pass end -> end the query; resolve -> n48occ_final per used offset into the buffer),
-// and demands Apple's numbers. The second half is the fail-safe and the arithmetic; the third half pins the glue in Navi48Device.m (ordering and reachability, not just text).
+// and demands Apple's numbers. The second half is the fail-safe and the arithmetic; the third half pins the glue in the bundle sources (ordering and reachability, not just text).
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include "n48_occ.h"
+#include "n48_test_source.h"
 static int fails;
 #define CHECK(name, cond, ...) do { int ok_ = (cond); printf("%s %s: ", ok_ ? "ok  " : "FAIL", name); printf(__VA_ARGS__); printf("\n"); if (!ok_) fails++; } while (0)
 
@@ -142,24 +143,27 @@ int main(int argc, char **argv) {
     p_begin(&p, 64, 0); p_set(&p, N48OCC_COUNTING, 8); p_draw(&p, 1); p_set(&p, N48OCC_COUNTING, 16); p_draw(&p, 1); p_set(&p, N48OCC_BOOLEAN, 16); p_draw(&p, 1);
     CHECK("a change of offset or of mode ends the interval", p.begun == 3 && p.ended == 2, "begun %d ended %d", p.begun, p.ended);
 
-    // ---- source pins on the glue (Navi48Device.m): ordering and reachability
-    char path[512]; snprintf(path, sizeof path, "%s/Navi48Device.m", dir);
-    FILE *f = fopen(path, "rb"); if (!f) { printf("FAIL: cannot open %s\n", path); return 2; }
-    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); char *src = malloc((size_t)n + 1); if (fread(src, 1, (size_t)n, f) != (size_t)n) return 2; src[n] = 0; fclose(f);
+    // ---- source pins on the glue (the bundle sources): ordering and reachability
+    char *src = n48_bundle_source(dir); if (!src) { printf("FAIL: cannot read the bundle sources in %s\n", dir); return 2; }
     #define COUNT(needle) ({ int c_ = 0; for (const char *q_ = src; (q_ = strstr(q_, needle)); q_++) c_++; c_; })
     #define FIND(needle, from) ({ const char *r_ = strstr((from), (needle)); r_ ? r_ : NULL; })
     CHECK("pin: vkCmdEndRenderPass( is called from n48EndPass only", COUNT("vkCmdEndRenderPass(") == 1, "%d", COUNT("vkCmdEndRenderPass("));
     { const char *h = FIND("- (void)n48EndPass {", src); const char *e = h ? FIND("\n}\n", h) : NULL; const char *a = h ? FIND("[self n48OccEndQuery];", h) : NULL; const char *b2 = h ? FIND("vkCmdEndRenderPass(", h) : NULL;
       CHECK("pin: n48EndPass ends the open query BEFORE it ends the render pass", h && e && a && b2 && a < b2 && b2 < e, "helper present %d, order ok %d", h != NULL, (a && b2 && a < b2)); }
-    CHECK("pin: every former pass-end site goes through n48EndPass (5 splits + endEncoding)", COUNT("[self n48EndPass]") == 6, "%d", COUNT("[self n48EndPass]"));
+    // The pass ends at eight sites: seven splits (layout change, memory barrier, IOSurface upload in both texture-need paths, a declared shader write, framebuffer fetch change, the pixel probe) and endEncoding.
+    CHECK("pin: every pass-end site goes through n48EndPass (7 splits + endEncoding)", COUNT("[self n48EndPass]") == 8, "%d", COUNT("[self n48EndPass]"));
     { const char *pd = FIND("- (BOOL)n48PrepareDraw:", src); const char *bp = pd ? FIND("[self n48BeginPass];", pd) : NULL; const char *od = bp ? FIND("[self n48OccDraw];", bp) : NULL; const char *dr = FIND("- (void)drawPrimitives:(MTLPrimitiveType)t vertexStart:(NSUInteger)s vertexCount:(NSUInteger)c instanceCount:(NSUInteger)ic baseInstance", src);
       CHECK("pin: the query begins in n48PrepareDraw AFTER the render pass has begun, and before the draw is recorded", pd && bp && od && dr && pd < bp && bp < od && od < dr, "ordered %d", (pd && bp && od && dr && pd < bp && bp < od && od < dr)); }
-    { const char *pd = FIND("- (void)n48PoolDone {", src); const char *e = pd ? FIND("\n", pd) : NULL; int ok = pd && e; if (ok) { const char *r = FIND("n48OccResolve", pd); const char *c = FIND("n48_fence_close", pd); ok = r && c && r < e && r < c; }
+    { const char *pd = FIND("- (void)n48PoolDone {", src); const char *e = pd ? FIND("\n}\n", pd) : NULL; int ok = pd && e; if (ok) { const char *r = FIND("[self n48OccResolve];", pd); const char *c = FIND("n48_fence_close(", pd); ok = r && c && r < c && c < e; }   // both inside the method, in this order
       CHECK("pin: n48PoolDone resolves the visibility buffers (before it closes the fence serial)", ok, "ok %d", ok); }
-    { const char *a = FIND("if (r == VK_SUCCESS || r == VK_ERROR_DEVICE_LOST) [keep n48PoolDone];", src); const char *b2 = a ? FIND("[self commandBufferDidComplete:keep startTime:t1 completionTime:n48_now() error:werr];\n            N48LOGR(\"commandBufferDidComplete sent\")", a) : NULL;
+    // The pool is done on a finished fence, or on a lost device unless the display copy's outcome is unknown; the completion call of the normal path is the one followed by n48AfterComplete.
+    { const char *a = FIND("if (r == VK_SUCCESS || (r == VK_ERROR_DEVICE_LOST && ![keep n48DpUncertain:r])) [keep n48PoolDone];", src); const char *b2 = a ? FIND("[self commandBufferDidComplete:keep startTime:t1 completionTime:n48_now() error:werr];\n            [keep n48AfterComplete:r];\n            N48LOGR(\"commandBufferDidComplete sent\")", a) : NULL;
       CHECK("pin: the resolve (n48PoolDone) happens BEFORE commandBufferDidComplete on the normal completion path", a && b2 && a < b2, "ordered %d", (a && b2 && a < b2)); }
     CHECK("pin: the write happens through n48occ_final (the arithmetic of this header), once per used offset", COUNT("n48occ_final(") == 1, "%d", COUNT("n48occ_final("));
-    CHECK("pin: the results are read with the availability bit and without VK_QUERY_RESULT_WAIT_BIT", COUNT("VK_QUERY_RESULT_WITH_AVAILABILITY_BIT") == 1 && COUNT("VK_QUERY_RESULT_WAIT_BIT") == 0, "avail %d wait %d", COUNT("VK_QUERY_RESULT_WITH_AVAILABILITY_BIT"), COUNT("VK_QUERY_RESULT_WAIT_BIT"));
+    // Two reads of query results exist: the occlusion read and the pass-timing tool's timestamps. Both carry the availability bit; nothing waits.
+    CHECK("pin: the results are read with the availability bit and without VK_QUERY_RESULT_WAIT_BIT",
+          COUNT("vkGetQueryPoolResults(N48R.dev, _oj[j].qp, _oj[j].base, o->nq, sizeof raw, raw, 2 * sizeof(uint64_t), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);") == 1 &&
+          COUNT("vkGetQueryPoolResults(") == 2 && COUNT("VK_QUERY_RESULT_WITH_AVAILABILITY_BIT") == 2 && COUNT("VK_QUERY_RESULT_WAIT_BIT") == 0, "reads %d avail %d wait %d", COUNT("vkGetQueryPoolResults("), COUNT("VK_QUERY_RESULT_WITH_AVAILABILITY_BIT"), COUNT("VK_QUERY_RESULT_WAIT_BIT"));
     CHECK("pin: the query pool is reset at encoder creation (outside the pass), once", COUNT("vkCmdResetQueryPool([_cb vk]") == 1, "%d", COUNT("vkCmdResetQueryPool([_cb vk]"));
     CHECK("pin: the PRECISE flag is requested only from the Counting decision", COUNT("VK_QUERY_CONTROL_PRECISE_BIT") == 1 && COUNT("(precise && N48R.occPrecise)") == 1, "%d", COUNT("VK_QUERY_CONTROL_PRECISE_BIT"));
     CHECK("pin: the dead-pool case marks the pass for the fail-safe", COUNT("if (*qp == VK_NULL_HANDLE) n48occ_dead(o);") == 1, "%d", COUNT("if (*qp == VK_NULL_HANDLE) n48occ_dead(o);"));

@@ -1,4 +1,4 @@
-// Metal 263: vertex amplification for the classic render encoder (see -[N48RenderEncoder n48Amp263Replay:]). One pipeline per
+// Vertex amplification for the classic render encoder (see -[N48RenderEncoder n48Amp263Replay:]). One pipeline per
 // (count, view, layer offset), made from the base pipeline's descriptor with both shaders specialised by the translator entry
 // n48x_render_amp263_v1 (n48xlate/src/amp263.rs), cached on the base pipeline. Kill /private/tmp/n48m-noamp263, N48X_NOAMP263=1.
 static const char n48amp263_cache_key;
@@ -10,7 +10,7 @@ static void *n48amp263_worker(void *opaque) {
     job->rc = n48amp263_translate(job->request, job->length, &job->blob, &job->blobLen, &job->meta, &job->metaLen, job->why, sizeof job->why);
     return NULL;
 }
-static N48RenderPipelineState *n48amp263_pipeline(N48RenderPipelineState *base, uint32_t count, uint32_t view, uint32_t layer, NSError **error) {
+N48RenderPipelineState *n48amp263_pipeline(N48RenderPipelineState *base, uint32_t count, uint32_t view, uint32_t layer, NSError **error) {
 #define AMP_BAD(msg) do { if (error) *error = n48_err(263, (msg)); return nil; } while (0)
     MTLRenderPipelineDescriptor *d = objc_getAssociatedObject(base, &n48amp263_key);
     if (!d || d.maxVertexAmplificationCount < count) AMP_BAD(@"pipeline maxVertexAmplificationCount below the encoder's count");

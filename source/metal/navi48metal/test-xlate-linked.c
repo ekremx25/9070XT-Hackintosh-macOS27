@@ -1,7 +1,7 @@
 // test-xlate-linked.c: P3 (build 18, an internal design note): linked functions in the in-process translation.
-// Build/run (from this directory):  cc -O1 -Wall -Wextra -Werror -o /tmp/test-xlate-linked test-xlate-linked.c && /tmp/test-xlate-linked .      (argv[1] = the directory holding Navi48Device.m and n48_xlate.h)
+// Build/run (from this directory):  cc -O1 -Wall -Wextra -Werror -o /tmp/test-xlate-linked test-xlate-linked.c && /tmp/test-xlate-linked .      (argv[1] = the directory holding the bundle sources and n48_xlate.h)
 // Covers: the cache key (n48x_link_sha) - what changes it and what must not; one job with dependencies (every dependency through the SAME reader, the library's linked entry point, the failure codes and
-// caps); the engine request (the worker gets copies); and source pins that tie Navi48Device.m's glue to them (privateFunctions and groups are read and logged, binaryFunctions / preloaded libraries refuse,
+// caps); the engine request (the worker gets copies); and source pins that tie the bundle's glue to them (privateFunctions and groups are read and logged, binaryFunctions / preloaded libraries refuse,
 // the lookup tries the linked key first, the key is built from the dependencies, the context is scoped).
 #define _DARWIN_C_SOURCE
 #include <stdio.h>
@@ -12,6 +12,7 @@
 #include <sys/time.h>
 #include <dirent.h>
 #include "n48_xlate.h"
+#include "n48_test_source.h"
 
 static int fails, runs;
 #define CHECK(name, cond) do { int ok_ = (cond) ? 1 : 0; runs++; if (!ok_) { fails++; printf("FAIL: %s\n", name); } } while (0)
@@ -54,8 +55,18 @@ static int fk_air(void *c, const uint8_t *air, size_t n, char **t, size_t *l, ch
     *t = strdup(buf); *l = strlen(buf); return 0;
 }
 static void fk_free_text(void *c, char *t) { (void)c; FK.freeCalls++; free(t); }
+// The smallest module the job's integrity check (n48_spv_valid) lets through: the header, OpCapability, OpMemoryModel, OpEntryPoint and one empty function.
+// The job installs nothing less, so the fake translators have to hand out a well-formed module.
+static const uint32_t FK_SPV[] = {
+    0x07230203u, 0x00010000u, 0, 8, 0,   // magic, version 1.0, generator, id bound, schema
+    (2u << 16) | 17u, 1,                 // OpCapability Shader
+    (3u << 16) | 14u, 0, 1,              // OpMemoryModel Logical GLSL450
+    (4u << 16) | 15u, 4, 1, 0x66u,       // OpEntryPoint Fragment %1 "f"
+    (5u << 16) | 54u, 2, 1, 0, 3,        // OpFunction
+    (1u << 16) | 56u,                    // OpFunctionEnd
+};
 static int fk_fill(uint8_t **spv, size_t *sl, uint8_t **meta, size_t *ml) {
-    *sl = 64; *spv = calloc(1, 64); (*spv)[0] = 3; (*spv)[1] = 2; (*spv)[2] = 0x23; (*spv)[3] = 7;
+    *sl = sizeof FK_SPV; *spv = malloc(sizeof FK_SPV); memcpy(*spv, FK_SPV, sizeof FK_SPV);
     const char *m = "{\"stage\":\"Fragment\"}"; *ml = strlen(m); *meta = malloc(*ml); memcpy(*meta, m, *ml); return 0;
 }
 static int fk_xl(void *c, const char *ll, size_t llLen, const uint32_t *local, uint8_t **spv, size_t *sl, uint8_t **meta, size_t *ml, char *e, size_t en) {
@@ -179,8 +190,8 @@ int main(int argc, char **argv) {
 
     // ===== source pins on the glue =====
     {
-        char *src = slurp(dir, "Navi48Device.m");
-        CHECK("pin: Navi48Device.m is readable", src != NULL);
+        char *src = n48_bundle_source(dir);
+        CHECK("pin: the bundle sources are readable", src != NULL);
         if (src) {
             const char *lc = fn_start(src, "static NSArray<NSDictionary *> *n48x_link_collect(id linked, NSString **why) {");
             const char *lcEnd = lc ? strstr(lc, "\n}\n") : NULL;
@@ -193,17 +204,18 @@ int main(int argc, char **argv) {
             CHECK("pin: the cache key is built from the entry sha AND the sorted dependencies (n48x_link_sha over the collected list)", has(lk, lkEnd, "n48x_link_sha(key, esha.UTF8String, deps.count, syms, shas)") && has(lk, lkEnd, "shas[i] = [deps[i][@\"sha\"] UTF8String]") && has(lk, lkEnd, "syms[i] = [deps[i][@\"name\"] UTF8String]"));
             CHECK("pin: only a process that translates in process resolves linkage", has(lk, lkEnd, "else if (!n48x_active()) why = @\"this process does not translate in process\";"));
             CHECK("pin: the old LINKAGE IGNORED line still reports a refusal, with its reason", has(lk, lkEnd, "N48LOG(\"LINKAGE IGNORED %s '%s': "));
-            const char *lr = fn_start(src, "static void n48x_linkage_render(id d) {");
+            const char *lr = fn_start(src, "void n48x_linkage_render(id d) {");
             const char *lrEnd = lr ? strstr(lr, "\n}\n") : NULL;
             CHECK("pin: the render stages take slots 0 and 1, the kernel slot 2", has(lr, lrEnd, "vf, 0);") && has(lr, lrEnd, "ff, 1);") && has(src, NULL, "cf, 2);"));
-            const char *tf = fn_start(src, "static BOOL n48x_translate_fn(id fn, const char *role, uint64_t deadlineNs) {");
+            const char *tf = fn_start(src, "BOOL n48x_translate_fn(id fn, const char *role, uint64_t deadlineNs) {");
             const char *tfEnd = tf ? strstr(tf, "\n}\n") : NULL;
-            CHECK("pin: the translation request of a linked stage uses the linked key and sends the dependencies", has(tf, tfEnd, "if (lk) sha = lk->lsha;") && has(tf, tfEnd, "n48x_engine_run_linked(&N48XL.eng") && has(tf, tfEnd, "ld[i].air = (const uint8_t *)[dd[@\"bc\"] bytes]"));
+            // A linked stage is requested under its linked key, with its dependencies and without a raster sample count (the linked key does not name one).
+            CHECK("pin: the translation request of a linked stage uses the linked key and sends the dependencies", has(tf, tfEnd, "if (lk) { sha = lk->lsha; rsc = 0; }") && has(tf, tfEnd, "n48x_engine_run_linked(&N48XL.eng") && has(tf, tfEnd, "ld[i].air = (const uint8_t *)[dd[@\"bc\"] bytes]"));
             const char *sl = fn_start(src, "static NSData *n48_spv_lookup_impl(id fn, const char *role, NSError **err, NSString **fname, NSDictionary **meta) {");
             const char *slEnd = sl ? strstr(sl, "\n}\n") : NULL;
             CHECK("pin: the lookup tries the LINKED key first, then the entry's own sha", has(sl, slEnd, "(lk ? @[ lk->lsha, sha ] : @[ sha ])"));
             CHECK("pin: the meta sidecar and the touch use the key that HIT", has(sl, slEnd, "if (spv) { sha = cs; break; }") && before(strstr(sl, "if (spv) { sha = cs; break; }"), strstr(sl, "n48_meta_for(sha)")));
-            const char *fs = fn_start(src, "static NSString *n48_fn_sha(id fn) {");
+            const char *fs = fn_start(src, "NSString *n48_fn_sha(id fn) {");
             const char *fsEnd = fs ? strstr(fs, "\n}\n") : NULL;
             CHECK("pin: the hot-swap registration of a linked stage watches the linked key", has(fs, fsEnd, "N48LinkCtx *lk_ = n48_lk_for(fn); if (lk_) return lk_->lsha;"));
             const char *np = fn_start(src, "- (id)n48NewPipeline:(MTLRenderPipelineDescriptor *)d error:(NSError **)error {");

@@ -341,7 +341,7 @@ A user's report with rc6x-test (Sapphire RX 9060 XT, 2560 x 1440 main on Display
   - Metal 249: after a revoke whose re-read shows no change, the table is pending for at most 3 s; while pending a surface of no
     known display size re-reads it after 20 ms instead of 500 ms. The first read that shows a change ends the pending state
     (`n48x_geom_pending`, `n48x_geom_refresh_due_p`, `n48x_geom_pend_next` in `n48_m6x.h`; `n48x_revoke_finish_locked` and
-    `n48x_geom_refresh_locked` in `Navi48Device.m`). Test `metal/navi48metal/test-geom249.c`.
+    `n48x_geom_refresh_locked` in `Navi48CoreDisplay.m`). Test `metal/navi48metal/test-geom249.c`.
   - With Metal 248 the way round is 2560 x 1440 first, then 3840 x 2400.
 - Fault 2, AV1 and the other codecs decoded in software, graphics slow. NOT the size of the second plane: the 1080p plane check
   named as a known gap above belongs to the RX 9070 XT's 160 Hz power bracket (`amd/vcn55_dcn.inc`, `amd/vcn60_dcn.inc`). A card
@@ -369,7 +369,7 @@ other controls inside empty Audio FX / Sends slots; clean on a Mac.
   that loads or does not care clears it to zero (the pass's own clear). `n48_fresh_missed` logs, eight lines per process, what still
   starts from old memory (heap alias, compressed, multisample outside a pass): `log show --predicate 'eventMessage CONTAINS
   "fresh-texture"'`. Off: `/private/tmp/n48m-nofreshmsaa`. Host test `metal/navi48metal/test-fresh250.c`.
-- Measured: suite test `msaa_fresh` (`port-0.0.982/tests/suite/t_render.h`) fails 24 of 24 on Metal 249 (round 0 reads 0 0 0 255) and
+- Measured: suite test `msaa_fresh` (`tests/card/suite/t_render.h`) fails 24 of 24 on Metal 249 (round 0 reads 0 0 0 255) and
   passes on 250; the suite's other tests pass unchanged.
 - NOT confirmed as the cause of the Logic Pro picture (no Logic Pro on the development machine).
 

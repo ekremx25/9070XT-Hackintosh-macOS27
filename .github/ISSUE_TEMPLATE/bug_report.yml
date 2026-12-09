@@ -1,0 +1,57 @@
+name: Problem report (macOS 27)
+description: Something does not work with the driver on macOS 27 (black screen, no Metal, video, the installer, a Liberator update...)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you start: check [Known issues](https://github.com/ekremx25/9070XT-Hackintosh-macOS27/blob/main/docs/KNOWN_ISSUES.md).
+        A security problem? Do not open an issue: see [SECURITY.md](https://github.com/ekremx25/9070XT-Hackintosh-macOS27/blob/main/SECURITY.md).
+  - type: input
+    id: package
+    attributes:
+      label: Package
+      description: The DMG name.
+      placeholder: "RDNA4-macOS27-0.1.3.dmg"
+    validations:
+      required: true
+  - type: input
+    id: liberator
+    attributes:
+      label: NullMoth Liberator version and graphics path
+      placeholder: "Beta 9, apple"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 27 build and the RDNA4 release on macOS 26
+      placeholder: "27.2 (26B123), RDNA4 0.1.3 on 26.7.2"
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card (maker and model)
+      placeholder: "PowerColor RX 9070 XT Hellhound"
+    validations:
+      required: true
+  - type: textarea
+    id: monitors
+    attributes:
+      label: Monitors and how they are connected
+      placeholder: "ASUS XG27UCS on DisplayPort 1 (4K 160 Hz)"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead. A photo helps when the Mac does not reach the desktop.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        From macOS 26: the installer's log in the DMG window, or `/Library/Logs/RDNA4-macOS27.log`.
+        From macOS 27: `/Library/Logs/RDNA4-fix27.log` and the output of `kextstat | grep -E 'navi48|RDNA4'`.

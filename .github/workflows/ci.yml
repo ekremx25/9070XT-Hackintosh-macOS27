@@ -1,0 +1,33 @@
+# Checks only this repository's files: nothing here needs a Mac, macOS 27 or an AMD GPU.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Scripts and property lists
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: tools/lint.sh
+        run: tools/lint.sh
+
+  source:
+    name: source/ = main repo tag + patches
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: tools/check-source.sh
+        run: tools/check-source.sh

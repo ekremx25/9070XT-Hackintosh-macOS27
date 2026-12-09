@@ -1,8 +1,24 @@
---- navi48-bringup/src/Navi48Bringup.cpp	2026-12-08 05:13:51
-+++ navi48-bringup/src/Navi48Bringup.cpp	2026-12-08 09:30:07
-@@ -8987,11 +8987,15 @@
+diff -ru a/kernel/navi48-bringup/Info.plist b/kernel/navi48-bringup/Info.plist
+--- a/kernel/navi48-bringup/Info.plist	2026-12-09 00:47:52
++++ b/kernel/navi48-bringup/Info.plist	2026-12-09 00:47:52
+@@ -15,9 +15,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>KEXT</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>0.1.158</string>
++	<string>0.1.160</string>
+ 	<key>CFBundleVersion</key>
+-	<string>0.1.158</string>
++	<string>0.1.160</string>
+ 	<key>IOKitPersonalities</key>
+ 	<dict>
+ 		<key>Navi48AccelPeer</key>
+diff -ru a/kernel/navi48-bringup/src/Navi48Bringup.cpp b/kernel/navi48-bringup/src/Navi48Bringup.cpp
+--- a/kernel/navi48-bringup/src/Navi48Bringup.cpp	2026-12-09 00:47:52
++++ b/kernel/navi48-bringup/src/Navi48Bringup.cpp	2026-12-09 00:47:52
+@@ -2709,11 +2709,15 @@
  		const bool n44Desk = PE_parse_boot_argn("navi48-n44", &n44, sizeof(n44)) && n44 == 18u;
- 		// 0.1.120 (from the k27 test build, liberator-kit step 20): on macOS 27 the NVRAM variable reads as absent (29 Nov: "switch 0"), so there
+ 		// (from the k27 test build, liberator-kit step 20) on macOS 27 the NVRAM variable reads as absent (29 Nov: "switch 0"), so there
  		// the boot-arg navi48-nativeboot=1 also switches the desktop on. macOS 26 keeps NVRAM only (the boot guard's way back).
 +		// 0.1.160: on macOS 27 the desktop is on by default (the kit wrote the boot-arg on every install); navi48-nativeboot=0 in the
 +		// boot-args switches it off there.
@@ -19,8 +35,8 @@
  		if (lateMode == 1u) N48LOG("s3-late: this start is the late start after a wake from S3: the native desktop is off whatever NVRAM says");
  		if (lateMode >= 2u) N48LOG("s3-late: this start is the late start after a wake from S3 WITH the native desktop activation (navi48-s3probe=%u, cold light level %u): NVRAM navi48-nativeboot reads %u; no firmware lit a display",
  		                           lateMode == 3u ? 5u : 4u, gS3LightLevel, latched == 2u ? 1u : 0u);
-@@ -9017,11 +9021,27 @@
- // 0.1.121: macOS 27 (Liberator's NVRAM service) has no /options entries for our variables while this driver starts (29 Nov and 4 Dec boots:
+@@ -2739,11 +2743,27 @@
+ // macOS 27 (Liberator's NVRAM service) has no /options entries for our variables while this driver starts (29 Nov and 4 Dec boots:
  // navi48-nativeboot, -dp2boot, -bootrates, -vcnhint all absent in the kernel, present for `nvram` in user space later). There a numeric switch
  // that /options does not hold is taken from the boot-args line under the same name (navi48-dp2boot=1, ...). macOS 26 reads NVRAM only.
 +// 0.1.160: the switches every macOS 27 install needed in the boot-args (the macOS 27 kit's efi-27.sh wrote them all) are the default
@@ -49,11 +65,10 @@
  }
  uint32_t nb_nvram_u32(const char *name) {
  	uint32_t v = 0; bool ok = false;
-@@ -9052,6 +9072,28 @@
- 			value->release();
+@@ -2775,6 +2795,28 @@
  		}
  		options->release();
-+	}
+ 	}
 +	// 0.1.159: macOS 27 has no /options entries for our variables while this driver starts (see nb_os27_arg), so the text switches
 +	// (navi48-fan-zero / navi48-fan-curve) were lost there: no fan request -> no boot fan policy -> smu_dp_thermal_capture refused
 +	// -> the boot 160 Hz round stopped at ThermalFirst -> no 160 Hz owner -> VCN refused (owner-unavailable). Same fallback as the
@@ -75,10 +90,11 @@
 +			}
 +		}
 +		if (got) { char s[129] = {}; memcpy(s, out, got < 128 ? got : 128); N48LOG("nvram text %s from boot-args (macOS 27): %s", name, s); }
- 	}
++	}
  	return got;
  }
-@@ -11959,6 +12001,8 @@
+ bool nb_nvram_read(const char *name) {
+@@ -5681,6 +5723,8 @@
  uint32_t navi48_nvram_u32(const char *name) { return nb_nvram_u32(name); }
  // UNI: the NVRAM text reader for the same code (amd/kernel_smu_zero_rpm_probe.inc: navi48-fan-zero, navi48-fan-curve).
  size_t navi48_nvram_text(const char *name, char *out, size_t cap) { return nb_nvram_text(name, out, cap); }
@@ -87,8 +103,20 @@
  
  #include "Navi48AuxOwner.h"
  IOReturn Navi48Bringup::callPlatformFunction(const OSSymbol*fn,bool wait,void*p1,void*p2,void*p3,void*p4){
---- navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc	2026-12-03 22:51:28
-+++ navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc	2026-12-08 09:31:56
+diff -ru a/kernel/navi48-bringup/src/amd/amdgpu_smu.h b/kernel/navi48-bringup/src/amd/amdgpu_smu.h
+--- a/kernel/navi48-bringup/src/amd/amdgpu_smu.h	2026-12-09 00:47:52
++++ b/kernel/navi48-bringup/src/amd/amdgpu_smu.h	2026-12-09 00:47:52
+@@ -48,6 +48,7 @@
+ 
+ uint32_t navi48_nvram_u32(const char *name);   // roadmap-4k160 886: Navi48Bringup.cpp (a small decimal number from NVRAM; anything else = 0)
+ size_t navi48_nvram_text(const char *name, char *out, size_t cap);   // UNI: Navi48Bringup.cpp (raw NVRAM bytes, 0 = absent or too long)
++bool navi48_os27();   // 0.1.160: Navi48Bringup.cpp (this kernel is macOS 27)
+ 
+ namespace amdgpu {
+ const n48board::Report *smu_board_boot_record(); // immutable startup RAM only
+diff -ru a/kernel/navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc b/kernel/navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc
+--- a/kernel/navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc	2026-12-09 00:47:52
++++ b/kernel/navi48-bringup/src/amd/kernel_smu_zero_rpm_probe.inc	2026-12-09 00:47:52
 @@ -83,13 +83,25 @@
  static bool smu_zero_rpm_capture_then_features(DeviceContext&dev,const SmuScpmPolicy&scpm,
          uint32_t fw,uint32_t abi,uint32_t&lo,uint32_t&hi) {
@@ -133,27 +161,3 @@
 +    const auto required=n48dpmem::BootRequiredFeatures | ((disable==1 || (keep && !defaulted) || generic) ? 1u<<29 : 0u);   // 886: the automatic fan is required either way (UNI: also with a generic setting)
      return smu_704_current(dev) && (lo&required)==required;
  }
---- navi48-bringup/src/amd/amdgpu_smu.h	2026-12-04 02:02:17
-+++ navi48-bringup/src/amd/amdgpu_smu.h	2026-12-08 09:30:37
-@@ -48,6 +48,7 @@
- 
- uint32_t navi48_nvram_u32(const char *name);   // roadmap-4k160 886: Navi48Bringup.cpp (a small decimal number from NVRAM; anything else = 0)
- size_t navi48_nvram_text(const char *name, char *out, size_t cap);   // UNI: Navi48Bringup.cpp (raw NVRAM bytes, 0 = absent or too long)
-+bool navi48_os27();   // 0.1.160: Navi48Bringup.cpp (this kernel is macOS 27)
- 
- namespace amdgpu {
- const n48board::Report *smu_board_boot_record(); // immutable startup RAM only
---- navi48-bringup/Info.plist	2026-12-08 05:36:27
-+++ navi48-bringup/Info.plist	2026-12-08 09:30:37
-@@ -15,9 +15,9 @@
- 	<key>CFBundlePackageType</key>
- 	<string>KEXT</string>
- 	<key>CFBundleShortVersionString</key>
--	<string>0.1.158</string>
-+	<string>0.1.160</string>
- 	<key>CFBundleVersion</key>
--	<string>0.1.158</string>
-+	<string>0.1.160</string>
- 	<key>IOKitPersonalities</key>
- 	<dict>
- 		<key>Navi48AccelPeer</key>

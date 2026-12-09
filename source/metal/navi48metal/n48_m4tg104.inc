@@ -1,7 +1,7 @@
 /* Only M4 dispatch snapshots reach this specialization/cache. */
 #include "n48_m4tg104.h"
-static NSString *n48_mesh_air(id,NSError **);
-static id n48_mesh_function(id,NSString *,NSData *,NSDictionary *,MTLFunctionType);
+N48_SHARED NSString *n48_mesh_air(id,NSError **);
+N48_SHARED id n48_mesh_function(id,NSString *,NSData *,NSDictionary *,MTLFunctionType);
 typedef struct {const void *request;size_t length;uint8_t *blob,*meta;size_t blobLen,metaLen;int rc;char why[512];} N48M104TGJob;
 static const char n48_m104_tg_cache_key;
 static n48x_xlib n48_m104_tg_lib;
@@ -9,7 +9,7 @@ static int (*n48_m104_tg_translate)(const uint8_t *,size_t,uint8_t **,size_t *,u
 static void *n48_m104_tg_worker(void *opaque) {
     N48M104TGJob *j=opaque;j->rc=n48_m104_tg_translate(j->request,j->length,&j->blob,&j->blobLen,&j->meta,&j->metaLen,j->why,sizeof j->why);return NULL;
 }
-// Metal 215 (23 Nov 2026): a PROCESS-WIDE cache of the threadgroup specialisations. The cache below hangs on the base pipeline object, but
+// A PROCESS-WIDE cache of the threadgroup specialisations. The cache below hangs on the base pipeline object, but
 // MetalPerformanceShaders (MPSGraph: Geekbench 7 Background Blur / Super Resolution / Face Tracking) makes NEW pipeline objects for the same
 // kernels on every graph run, so every dispatch with threadgroup memory missed it and ran the translator again on a worker thread that the
 // application's thread waited for (pthread_join): half of Background Blur's CPU time. Key: SHA-256 of the function's bitcode, its name,
@@ -27,7 +27,7 @@ static NSString *n48tg215_key(MTLComputePipelineDescriptor *d,N48ComputePipeline
     return k;
 }
 static NSMutableDictionary *n48tg215_g;
-static N48ComputePipelineState *n48_m104_tg_pipeline(N48ComputePipelineState *base,const uint32_t lengths[31],NSError **error) {
+N48ComputePipelineState *n48_m104_tg_pipeline(N48ComputePipelineState *base,const uint32_t lengths[31],NSError **error) {
 #define M104_TG_BAD(s) do{if(error)*error=n48_err(104,(s));return nil;}while(0)
     if(!base)return nil;
     if(!n48m104_threadgroup_total(lengths,0,N48R.lim.maxComputeSharedMemorySize))M104_TG_BAD(@"M104 threadgroup allocations exceed device memory limit");
@@ -49,7 +49,7 @@ static N48ComputePipelineState *n48_m104_tg_pipeline(N48ComputePipelineState *ba
             if(!cache){cache=[NSMutableDictionary dictionary];objc_setAssociatedObject(base,&n48_m104_tg_cache_key,cache,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}cache[@"air"]=ll;}
         if(!any && ![ll containsString:@"!\"air.address_space\", i32 3"])return base;
         MTLLinkedFunctions *links=descriptor.linkedFunctions;
-        // Metal 209: the linked functions of the application's descriptor (kept by n48sin_keep) are sent along as LLVM text and linked by
+        // The linked functions of the application's descriptor (kept by n48sin_keep) are sent along as LLVM text and linked by
         // the translator like the ordinary in-process translation links them. Binary functions have no AIR: still refused.
         if(!(links.functions.count || links.privateFunctions.count || links.binaryFunctions.count || links.groups.count) && !n48tg209_off())links=objc_getAssociatedObject(base,kN48TG209LinksKey);
         if(links.binaryFunctions.count)M104_TG_BAD(@"M104 dynamic threadgroup memory with linked binary functions remains unsupported");

@@ -2,24 +2,24 @@
 #ifndef N48_VFT_DECLARED
 #define N48_VFT_DECLARED
 #include "n48_vft.h"
-static BOOL n48v_compute(id p,id dev,id __strong *fn,NSError **error);
-static BOOL n48v_render(id p,id dev,MTLRenderPipelineDescriptor * __strong *desc,NSError **error);
-static BOOL n48v_prepare(id encoder,id p,id cb,void *state,unsigned stage);
-static void n48v_bind(id encoder,id cb,id table,NSUInteger index,unsigned stage);
-static void n48v_unbind(id encoder,NSUInteger index,unsigned stage);
-static void n48v_capture(id linked,id preload);
-static void n48v_clear(void);
-static BOOL n48v_hidden(Class cls,SEL sel);
-static BOOL n48v_has(id p);
+N48_SHARED BOOL n48v_compute(id p,id dev,id __strong *fn,NSError **error);
+N48_SHARED BOOL n48v_render(id p,id dev,MTLRenderPipelineDescriptor * __strong *desc,NSError **error);
+N48_SHARED BOOL n48v_prepare(id encoder,id p,id cb,void *state,unsigned stage);
+N48_SHARED void n48v_bind(id encoder,id cb,id table,NSUInteger index,unsigned stage);
+N48_SHARED void n48v_unbind(id encoder,NSUInteger index,unsigned stage);
+N48_SHARED void n48v_capture(id linked,id preload);
+N48_SHARED void n48v_clear(void);
+N48_SHARED BOOL n48v_hidden(Class cls,SEL sel);
+N48_SHARED BOOL n48v_has(id p);
 #else
 static char n48v_pipeline_key,n48v_encoder_key;
-// Reviewer (Metal 73): nonzero once ANY pipeline with a table stage or any table binding exists in this process. Until then the per-draw / per-setBuffer
+// Reviewer: nonzero once ANY pipeline with a table stage or any table binding exists in this process. Until then the per-draw / per-setBuffer
 // hooks return at once: they would otherwise cost every draw of every Metal 3 application three associated-object lookups and 31 boxed dictionary probes.
 static _Atomic unsigned n48v_any;
 static __thread void *n48v_link;
 static __thread void *n48v_preload;
-static void n48v_clear(void) { if(n48v_link)CFRelease(n48v_link);if(n48v_preload)CFRelease(n48v_preload);n48v_link=NULL;n48v_preload=NULL; }
-static void n48v_capture(id linked,id preload) { n48v_clear();if(n48_m3_status()!=N48M3_ENABLED)return;if(linked)n48v_link=(void *)CFBridgingRetain([linked copy]);if(preload)n48v_preload=(void *)CFBridgingRetain([preload copy]); }
+void n48v_clear(void) { if(n48v_link)CFRelease(n48v_link);if(n48v_preload)CFRelease(n48v_preload);n48v_link=NULL;n48v_preload=NULL; }
+void n48v_capture(id linked,id preload) { n48v_clear();if(n48_m3_status()!=N48M3_ENABLED)return;if(linked)n48v_link=(void *)CFBridgingRetain([linked copy]);if(preload)n48v_preload=(void *)CFBridgingRetain([preload copy]); }
 @interface N48VStage : NSObject
 @property(nonatomic,strong) NSDictionary *meta;
 @property(nonatomic,strong) NSArray *functions;
@@ -69,7 +69,7 @@ static void n48v_capture(id linked,id preload) { n48v_clear();if(n48_m3_status()
 }
 @end
 static NSMutableDictionary *n48v_states(id p) { return objc_getAssociatedObject(p,&n48v_pipeline_key); }
-static BOOL n48v_has(id p) {return n48v_states(p).count!=0;}
+BOOL n48v_has(id p) {return n48v_states(p).count!=0;}
 static N48VStage *n48v_stage(id p,unsigned stage) { return n48v_states(p)[@(stage)]; }
 static n48x_xlib n48v_xlib;
 static int (*n48v_translate)(const uint8_t *,size_t,uint8_t **,size_t *,uint8_t **,size_t *,char *,size_t);
@@ -80,13 +80,13 @@ static BOOL n48v_available(void) {
 #include "n48_rt76_dynamic.inc"
 static id n48v_function(id p,id dev,id fn,id linked,id preload,unsigned stage,NSError **error) {
 #define N48V_REFUSE(s) do{if(error)*error=n48_err(N48V_ERROR,(s));return nil;}while(0)
-    if([preload count] || n48v_dynamic_wanted(fn)){ // Metal 255: an entry that imports dynamic libraries links them too
+    if([preload count] || n48v_dynamic_wanted(fn)){ // An entry that imports dynamic libraries links them too
         if([n48x_prop(linked,"functions") count] || [n48x_prop(linked,"privateFunctions") count] || [n48x_prop(linked,"binaryFunctions") count] || [n48x_prop(linked,"groups") count])N48V_REFUSE(@"Metal 76: mixed dynamic preloads and linked-function sets are unsupported");
         return n48v_dynamic_resolve(p,dev,fn,preload,stage,error);
     }
     if(!fn || [fn isKindOfClass:[N48MeshFunction class]])return fn;
     SEL bcsel=sel_registerName("bitcodeData");if(![fn respondsToSelector:bcsel])return fn;
-    // Reviewer (Metal 73): a call through a table needs linked candidates, so a pipeline without any never pays for printing its AIR here (every
+    // Reviewer: a call through a table needs linked candidates, so a pipeline without any never pays for printing its AIR here (every
     // pipeline of a Metal 3 application comes through this function), and AIR this step cannot print is left to the path that worked until Metal 72.
     if(![n48x_prop(linked,"groups") count] && ![n48x_prop(linked,"functions") count] && ![n48x_prop(linked,"privateFunctions") count] && ![n48x_prop(linked,"binaryFunctions") count])return fn;
     NSError *airError=nil;NSString *ll=n48_mesh_air(fn,&airError);if(!ll)return fn;
@@ -123,8 +123,8 @@ static id n48v_function(id p,id dev,id fn,id linked,id preload,unsigned stage,NS
     return n48_mesh_function(dev,[fn name],blob,@{@"offset":@0,@"length":@(blob.length),@"meta":meta},stage==2?MTLFunctionTypeKernel:stage==0?MTLFunctionTypeVertex:MTLFunctionTypeFragment);
 #undef N48V_REFUSE
 }
-static BOOL n48v_compute(id p,id dev,id __strong *fn,NSError **error) { if(n48_m3_status()!=N48M3_ENABLED)return YES;id f=n48v_function(p,dev,*fn,(__bridge id)n48v_link,(__bridge id)n48v_preload,2,error);if(!f)return NO;*fn=f;return YES; }
-static BOOL n48v_render(id p,id dev,MTLRenderPipelineDescriptor * __strong *desc,NSError **error) {
+BOOL n48v_compute(id p,id dev,id __strong *fn,NSError **error) { if(n48_m3_status()!=N48M3_ENABLED)return YES;id f=n48v_function(p,dev,*fn,(__bridge id)n48v_link,(__bridge id)n48v_preload,2,error);if(!f)return NO;*fn=f;return YES; }
+BOOL n48v_render(id p,id dev,MTLRenderPipelineDescriptor * __strong *desc,NSError **error) {
     if(n48_m3_status()!=N48M3_ENABLED)return YES;MTLRenderPipelineDescriptor *d=*desc;
     id v=n48v_function(p,dev,d.vertexFunction,n48x_prop(d,"vertexLinkedFunctions"),n48x_prop(d,"vertexPreloadedLibraries"),0,error);if(!v)return NO;
     id f=n48v_function(p,dev,d.fragmentFunction,n48x_prop(d,"fragmentLinkedFunctions"),n48x_prop(d,"fragmentPreloadedLibraries"),1,error);if(d.fragmentFunction&&!f)return NO;
@@ -142,7 +142,7 @@ static id n48v_table(id p,id desc,unsigned stage,id dev) {
 }
 #define N48V_LEGACY(C,T,...) do {if(n48_m3_status()!=N48M3_ENABLED){struct objc_super sup={self,class_getSuperclass([C class])};return ((T)objc_msgSendSuper)(&sup,_cmd,__VA_ARGS__);}}while(0)
 @implementation N48ComputePipelineState (Metal71Visible)
-- (id)functionHandleWithFunction:(id)f { N48V_LEGACY(N48ComputePipelineState,id(*)(struct objc_super *,SEL,id),f); id h=n48v_handle(self,f,2,_dev); return h?h:n48_rt_handle(self,_dev,2,f); }   // reviewer: one entry point for visible (Metal 71) and intersection (Metal 72) handles
+- (id)functionHandleWithFunction:(id)f { N48V_LEGACY(N48ComputePipelineState,id(*)(struct objc_super *,SEL,id),f); id h=n48v_handle(self,f,2,_dev); return h?h:n48_rt_handle(self,_dev,2,f); }   // reviewer: one entry point for visible and intersection handles
 - (id)newVisibleFunctionTableWithDescriptor:(id)d { N48V_LEGACY(N48ComputePipelineState,id NS_RETURNS_RETAINED(*)(struct objc_super *,SEL,id),d); return n48v_table(self,d,2,_dev); }
 @end
 @implementation N48RenderPipelineState (Metal71Visible)
@@ -150,14 +150,14 @@ static id n48v_table(id p,id desc,unsigned stage,id dev) {
 - (id)newVisibleFunctionTableWithDescriptor:(id)d stage:(MTLRenderStages)s { N48V_LEGACY(N48RenderPipelineState,id NS_RETURNS_RETAINED(*)(struct objc_super *,SEL,id,MTLRenderStages),d,s); return n48v_table(self,d,s==MTLRenderStageVertex?0:s==MTLRenderStageFragment?1:99,_dev); }
 @end
 static NSMutableDictionary *n48v_bindings(id enc) {return objc_getAssociatedObject(enc,&n48v_encoder_key);}
-static void n48v_unbind(id enc,NSUInteger i,unsigned stage) {if(!atomic_load_explicit(&n48v_any,memory_order_relaxed))return;if(n48_m3_status()==N48M3_ENABLED)[n48v_bindings(enc) removeObjectForKey:@(stage*31+i)];}
-static void n48v_bind(id enc,id cb,id t,NSUInteger i,unsigned stage) {
+void n48v_unbind(id enc,NSUInteger i,unsigned stage) {if(!atomic_load_explicit(&n48v_any,memory_order_relaxed))return;if(n48_m3_status()==N48M3_ENABLED)[n48v_bindings(enc) removeObjectForKey:@(stage*31+i)];}
+void n48v_bind(id enc,id cb,id t,NSUInteger i,unsigned stage) {
     if(n48_m3_status()!=N48M3_ENABLED)return;
     if(i>=31||(t&&(![t isKindOfClass:[N48VisibleFunctionTable class]]||((N48VisibleFunctionTable *)t)->device!=[cb device]||((N48VisibleFunctionTable *)t)->stage!=stage))){[cb n48Fail:@"Metal 71: invalid visible table, stage, device or buffer index"];return;}
     N48StageState *st=((void *(*)(id,SEL,unsigned))objc_msgSend)(enc,sel_registerName("n48VState:"),stage);st->buf[i]=(N48BufSlot){nil,0};
     NSMutableDictionary *d=n48v_bindings(enc);if(!d){d=[NSMutableDictionary dictionary];objc_setAssociatedObject(enc,&n48v_encoder_key,d,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}if(t){d[@(stage*31+i)]=t;atomic_store(&n48v_any,1);}else[d removeObjectForKey:@(stage*31+i)];[cb n48Retain:t];
 }
-static BOOL n48v_prepare(id enc,id p,id cb,void *state,unsigned stage) {
+BOOL n48v_prepare(id enc,id p,id cb,void *state,unsigned stage) {
     if(n48_m3_status()!=N48M3_ENABLED)return YES;if(!atomic_load_explicit(&n48v_any,memory_order_relaxed))return YES;N48StageState *st=state;N48VStage *s=n48v_stage(p,stage);NSMutableDictionary *d=n48v_bindings(enc);uint32_t expected=0;
     if([cb isKindOfClass:[N48ParallelCommandBuffer class]]&&(s||d.count)){[cb n48Fail:@"Metal 71: visible tables on parallel command buffers are refused; deferred replay cannot preserve update timing"];return NO;}
     if(!s&&!d.count)return YES;   // reviewer: nothing expected and nothing bound
@@ -211,7 +211,7 @@ N48V_PAR_MANY(setFragmentIntersectionFunctionTables)
 #undef N48V_PAR_ONE
 #undef N48V_PAR_MANY
 @end
-static BOOL n48v_hidden(Class cls,SEL sel) {
+BOOL n48v_hidden(Class cls,SEL sel) {
     if(n48_m3_status()==N48M3_ENABLED)return NO;
     const char *n=sel_getName(sel),*c=class_getName(cls);
     if(strcmp(c,"Navi48Device")&&strcmp(c,"N48ComputePipelineState")&&strcmp(c,"N48RenderPipelineState")&&strcmp(c,"N48ComputeEncoder")&&strcmp(c,"N48RenderEncoder"))return NO;

@@ -1,9 +1,9 @@
-// Metal 51: immutable creation metadata lets M4 validate an existing legacy PSO
+// Immutable creation metadata lets M4 validate an existing legacy PSO
 // without changing its backend, private superclass behavior, or switch-off path.
 #include "n48_m4pipeline.h"
 #include "n48_m4strides.inc"
 static const char n48_m4_render_pipeline_key;
-static void n48_m4_note_render_pipeline(N48RenderPipelineState *pipeline, MTLRenderPipelineDescriptor *descriptor) {
+void n48_m4_note_render_pipeline(N48RenderPipelineState *pipeline, MTLRenderPipelineDescriptor *descriptor) {
     if (n48_m4_status() != N48M4_ENABLED) return;
     if (@available(macOS 26.0, *)) {
         if (pipeline && descriptor) objc_setAssociatedObject(pipeline, &n48_m4_render_pipeline_key, [descriptor copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -24,7 +24,7 @@ static void n48_m4_note_render_pipeline(N48RenderPipelineState *pipeline, MTLRen
 }
 @end
 
-// Metal 51: object inspection only; all scalar/enum/default checks are pure.
+// Object inspection only; all scalar/enum/default checks are pure.
 static NSString *n48_m4_render_pipeline_error(MTLRenderPipelineDescriptor *descriptor) {
     if (n48_m4_status() != N48M4_ENABLED) return @"Metal 4 is unavailable";
     if (@available(macOS 26.0, *)) {
