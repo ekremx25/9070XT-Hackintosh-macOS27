@@ -15,9 +15,9 @@ kernel driver, display, Metal, video decode and encode, with a one-click install
 > **Download:** the installer DMG is on the [Releases](../../releases/latest) page (`RDNA4-macOS-0.1.3.dmg`).
 > **macOS 27.2 (Golden Gate, NullMoth Liberator):** the same 0.1.2 driver for the RX 9070 / 9070 XT on macOS 27 is in its own repo: [9070XT-Hackintosh-macOS27](https://github.com/ekremx25/9070XT-Hackintosh-macOS27) (one-click installer run from macOS 26; Liberator updates need no manual steps).
 >
-> It installs on an **RX 9070 / RX 9070 XT** (proven on the developer's machine) and on an **RX 9060 XT** (experimental: desktop, Metal and two monitors work on a tester's card; open issues: [Known issues](docs/KNOWN_ISSUES.md)). Read `READ FIRST.txt` in the DMG before you install, and **back up your EFI folder to a USB stick first**: the installer edits your OpenCore `config.plist` (it keeps a backup and adds a boot-menu entry that restores it).
+> It installs on an **RX 9070 / RX 9070 XT** (proven on the developer's machine) and on an **RX 9060 XT** (supported: desktop, Metal and two monitors work; open issues: [Known issues](docs/KNOWN_ISSUES.md)). Read `READ FIRST.txt` in the DMG before you install, and **back up your EFI folder to a USB stick first**: the installer edits your OpenCore `config.plist` (it keeps a backup and adds a boot-menu entry that restores it).
 >
-> **Türkçe:** RX 9070 / 9070 XT ve RX 9060 XT için macOS (Hackintosh) sürücüsü. Kurulum DMG'si [Releases](../../releases/latest) sayfasında. Kurmadan önce EFI klasörünüzü bir USB belleğe yedekleyin ve DMG'deki `READ FIRST.txt` dosyasını okuyun. **macOS 27.2 (Golden Gate):** RX 9070 / 9070 XT için aynı 0.1.2 sürücüsü ayrı depoda: [9070XT-Hackintosh-macOS27](https://github.com/ekremx25/9070XT-Hackintosh-macOS27). RX 9070 XT'de kanıtlandı; RX 9060 XT deneysel (masaüstü, Metal ve iki monitör çalışıyor). Kendi sorumluluğunuzdadır.
+> **Türkçe:** RX 9070 / 9070 XT ve RX 9060 XT için macOS (Hackintosh) sürücüsü. Kurulum DMG'si [Releases](../../releases/latest) sayfasında. Kurmadan önce EFI klasörünüzü bir USB belleğe yedekleyin ve DMG'deki `READ FIRST.txt` dosyasını okuyun. **macOS 27.2 (Golden Gate):** RX 9070 / 9070 XT için aynı 0.1.2 sürücüsü ayrı depoda: [9070XT-Hackintosh-macOS27](https://github.com/ekremx25/9070XT-Hackintosh-macOS27). RX 9070 / 9070 XT ve RX 9060 XT destekleniyor (masaüstü, Metal ve iki monitör çalışıyor). Kendi sorumluluğunuzdadır.
 > Kurulum ve ilk açılış: [docs/INSTALL.md](docs/INSTALL.md) · Ayarlar (HDR, 10 bit, fanlar): [docs/SETTINGS.md](docs/SETTINGS.md) · Bilinen sorunlar: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) · Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 >
 > **中文：** 安装与首次启动见 [docs/INSTALL.md](docs/INSTALL.md)；HDR、10 位桌面、色彩、旋转、风扇及各开关的设置方法见 [docs/SETTINGS.md](docs/SETTINGS.md)（含中文）。
@@ -52,7 +52,7 @@ kernel driver, display, Metal, video decode and encode, with a one-click install
 | Video encode | H.264 and HEVC hardware encoders through VideoToolbox (OBS, ffmpeg `*_videotoolbox`) |
 | Fans | the card's own curve by default; Quiet / Cool presets and "fans always on" in RDNA4 Settings; a custom five-point curve (NVRAM `navi48-fan-curve`) verified on the card |
 | Temperatures | hot spot and fan in the accelerator's statistics (always); edge / memory / power from the driver's reading when the video engine is idle; SMC keys for iStat Menus through `tools/smcnavi48gpu` |
-| RX 9060 XT (Navi 44) | experimental: desktop, Metal and two monitors work on a tester's card; see [Known issues](docs/KNOWN_ISSUES.md) |
+| RX 9060 XT (Navi 44) | supported: desktop, Metal and two monitors work; see [Known issues](docs/KNOWN_ISSUES.md) |
 
 Known issues: see [Known issues](docs/KNOWN_ISSUES.md).
 
