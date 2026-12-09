@@ -1,6 +1,6 @@
 # Liberator updates
 
-What happens when NullMoth Liberator is updated, on macOS 27 and on macOS 26. Checked with Beta 8 → Beta 9 and Beta 9 → Beta 10 (Beta 10 changes only Liberator's a2x interpreter; its OpenCore settings are the same as Beta 9's). Do not use the Liberator app's **Install** on macOS 27: on the "apple" graphics path it links a kernel collection without the RDNA4 drivers, and Beta 10's Install also renews the EFI startup files. Update from macOS 26 as described below.
+What happens when NullMoth Liberator is updated, on macOS 27 and on macOS 26. Checked with Beta 8 → Beta 9 and Beta 9 → Beta 10 (Beta 10 changes only Liberator's a2x interpreter; its OpenCore settings are the same as Beta 9's). For Beta 10 prefer the update from macOS 26: Beta 10's **Install** in the Liberator app on macOS 27 also renews the EFI startup files, which was not tried with this package (the helper's repair after an update on macOS 27 was checked with Beta 8 → Beta 9).
 
 **[English](#english) · [Türkçe](#türkçe) · [中文](#中文)**
 

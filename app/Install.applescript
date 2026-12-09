@@ -1,4 +1,4 @@
--- RDNA4 macOS 27 Install: one-click installer for the RDNA4 driver on macOS 27.2 (Golden Gate). Runs on macOS 26 with RDNA4 0.1.2.
+-- RDNA4 macOS 27 Install: one-click installer for the RDNA4 driver on macOS 27.2 (Golden Gate). Runs on macOS 26 with RDNA4 0.1.2 or 0.1.3.
 on run
 	set inst to (POSIX path of (path to me)) & "Contents/Resources/Installer/install/"
 	set found to do shell script "/bin/bash " & quoted form of (inst & "find-27.sh")

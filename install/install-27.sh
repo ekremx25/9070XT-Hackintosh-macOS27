@@ -1,6 +1,6 @@
 #!/bin/bash
 # RDNA4 driver for macOS 27 "Golden Gate" (27.2, build 26B123) - data volume part.
-# Run on macOS 26 (Tahoe) of the SAME Mac, with RDNA4 0.1.2 installed and working there, as root:
+# Run on macOS 26 (Tahoe) of the SAME Mac, with RDNA4 0.1.2 or 0.1.3 installed and working there, as root:
 #   sudo ./install/install-27.sh "/Volumes/<macOS 27>" "/Volumes/<macOS 27> - Data" [--add-kext /path/Other.kext ...]
 # What it does (nothing on macOS 26 and nothing in the EFI is changed; for the EFI see install/efi-27.sh):
 #  1. links RDNA4FB + Navi48Accel (this Mac's installed macOS 26 copies) and the --add-kext ones into a new auxiliary kernel collection
@@ -28,8 +28,8 @@ bid() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info
 
 # --- checks
 FB=/Library/Extensions/RDNA4FB.kext; AC=/Library/Extensions/Navi48Accel.kext; SB=/Library/GPUBundles/Navi48Metal.bundle; N=/usr/local/navi48
-[ "$(v $FB)" = 0.0.60 ] && [ "$(v $AC)" = 0.0.25 ] && [ "$(v $SB)" = 286 ] || die "macOS 26 must run RDNA4 0.1.2 (RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286)"
-for f in pc-translate.py pc-translate.sh n48-translate-one n48-translate.sb spirv-val apps/n48appallow python/bin/python3; do [ -e "$N/$f" ] || die "$N/$f missing (RDNA4 0.1.2 install incomplete)"; done
+[ "$(v $FB)" = 0.0.60 ] && [ "$(v $AC)" = 0.0.25 ] && [ "$(v $SB)" = 286 ] || die "macOS 26 must run RDNA4 0.1.2 or 0.1.3 (RDNA4FB 0.0.60, Navi48Accel 0.0.25, Metal 286)"
+for f in pc-translate.py pc-translate.sh n48-translate-one n48-translate.sb spirv-val apps/n48appallow python/bin/python3; do [ -e "$N/$f" ] || die "$N/$f missing (RDNA4 install incomplete)"; done
 [ "$(dwarfdump --uuid "$PL/Navi48Metal27" 2>/dev/null | awk '{print $2}')" = FAE1894E-DC45-3F35-A7BA-F55157FE751A ] || die "payload/Navi48Metal27 is not the macOS 27 build this package expects"
 SV="$SYS/System/Library/CoreServices/SystemVersion.plist"
 [ "$(plutil -extract ProductBuildVersion raw "$SV" 2>/dev/null)" = 26B123 ] || die "$SYS is not macOS 27.2 (26B123): the driver knows only that build"
@@ -117,12 +117,12 @@ fi
 # --- 6. the macOS 27 helper (com.rdna4.fix27): after a Liberator update made ON macOS 27 it links the driver again without macOS 26.
 # macOS 27's kmutil cannot build an Intel collection, so it gets a private copy of THIS Mac's Tahoe kmutil + collection builder (made the way
 # Liberator does it on macOS 27, with Liberator's own ggmacho tool from its kit on this Mac).
-# The helper always gets its folder, its script and the video plug-in (this Mac's macOS 26 copy, RDNA4 0.1.2: Safari / browser AV1 + VP9
+# The helper always gets its folder, its script and the video plug-in (this Mac's macOS 26 copy: Safari / browser AV1 + VP9
 # on the card); it puts the plug-in on the macOS 27 system volume at its first boot. The link tool below is made only when it can be.
 HK="$DATA/Library/RDNA4/k"; mkdir -p "$HK"; cp -f "$HERE/install/fix27.sh" "$HK/fix27.sh"
 VP=/System/Library/Video/Plug-Ins/Navi48AV1Decoder.bundle
 if [ -f "$VP/Contents/MacOS/Navi48AV1Decoder" ]; then rm -rf "$HK/Navi48AV1Decoder.bundle" && /usr/bin/ditto "$VP" "$HK/Navi48AV1Decoder.bundle" && echo "video plug-in $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VP/Contents/Info.plist" 2>/dev/null) kept for macOS 27"
-else echo "WARNING: no $VP on this macOS 26 (RDNA4 0.1.2 AV1 part not installed): videos on macOS 27 decode on the CPU"; fi
+else echo "WARNING: no $VP on this macOS 26 (RDNA4 AV1 part not installed): videos on macOS 27 decode on the CPU"; fi
 chown -R root:wheel "$DATA/Library/RDNA4"; chmod 755 "$DATA/Library/RDNA4" "$HK" "$HK/fix27.sh"
 cp "$HERE/services/com.rdna4.fix27.plist" "$LD/" && chown root:wheel "$LD/com.rdna4.fix27.plist" && chmod 644 "$LD/com.rdna4.fix27.plist"
 GG=""; for g in /Library/NullMoth/v3-kit/driver_apple/ggmacho /Library/NullMothKit/*/driver_apple/ggmacho; do [ -x "$g" ] && { [ -z "$GG" ] || [ "$g" -nt "$GG" ]; } && GG=$g; done

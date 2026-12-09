@@ -21,9 +21,9 @@ b=$(plutil -extract ProductBuildVersion raw "$SYS/System/Library/CoreServices/Sy
 if [ "$b" != 26B123 ]; then [ -e "$K/.warned-$b" ] || { note "macOS 27 is now build $b: the driver knows only 26B123, nothing changed"; : > "$K/.warned-$b"; }; exit 0; fi
 v() { /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist" 2>/dev/null; }
 why=""
-EXP_FB=0.0.60; EXP_AC=0.0.25   # the versions this kit links (RDNA4 0.1.2)
+EXP_FB=0.0.60; EXP_AC=0.0.25   # the versions this kit links (RDNA4 0.1.2 and 0.1.3)
 if [ "$(v /Library/Extensions/RDNA4FB.kext)" != $EXP_FB ] || [ "$(v /Library/Extensions/Navi48Accel.kext)" != $EXP_AC ]; then
-  [ -e "$K/.warned-26" ] || { note "the macOS 26 driver is no longer 0.1.2: get the matching macOS 27 package; nothing changed"; : > "$K/.warned-26"; }; exit 0; fi
+  [ -e "$K/.warned-26" ] || { note "the macOS 26 driver is no longer 0.1.2 or 0.1.3: get the matching macOS 27 package; nothing changed"; : > "$K/.warned-26"; }; exit 0; fi
 inside=$(/usr/bin/kmutil inspect -A "$DATA/Library/KernelCollections/AuxiliaryKernelExtensions.kc" 2>/dev/null | awk -F'\t' '{print $1" "$2}')
 echo "$inside" | grep -qx "com.hackintosh.RDNA4FB $EXP_FB" || why="$why aux-collection"
 echo "$inside" | grep -qx "com.navi48.accelprobe $EXP_AC" || why="$why aux-collection"

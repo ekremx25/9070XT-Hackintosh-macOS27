@@ -7,7 +7,7 @@ The RDNA4 driver ([9070XT-9060XT-Hackintosh-macOS](https://github.com/ekremx25/9
 
 ![macOS 27 with an RX 9070 XT](docs/macos27-rx9070xt.jpg)
 
-> **Download:** [Releases](../../releases/latest) → `RDNA4-macOS27-0.1.3.dmg` (kernel driver 0.1.160). The installer runs on
+> **Download:** [Releases](../../releases/latest) → `RDNA4-macOS27-0.1.4.dmg` (kernel driver 0.1.160, built from `source/`). The installer runs on
 > macOS 26 with RDNA4 0.1.2 or newer installed.
 
 **[English](#english) · [Türkçe](#türkçe) · [中文](#中文)**

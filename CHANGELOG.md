@@ -4,7 +4,7 @@ What changed for users in each package of the macOS 27 port. Downloads and the f
 [Releases](https://github.com/ekremx25/9070XT-Hackintosh-macOS27/releases) page. The driver itself (macOS 26) has its own
 [changelog](https://github.com/ekremx25/9070XT-9060XT-Hackintosh-macOS/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.1.4 (2026-12-09)
 
 - **Source on the main repo's 0.1.3.** `source/` is now the main repo at tag `v0.1.3` (sources split into smaller files) with the
   macOS 27 patches applied. The patches were moved to the new files: `patches/kernel-0.1.3-to-0.1.160.patch` and
