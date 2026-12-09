@@ -10,6 +10,8 @@ What changed for users in each package of the macOS 27 port. Downloads and the f
   DMG (its readme is `dmg/README.txt`), `tools/compare-payload.sh` compares a release with your own build; steps in `docs/RELEASE.md`.
 - **Tests:** `tests/efi-27-test.sh` runs `install/efi-27.sh` on a made-up EFI (add, run again, `--undo`); CI runs it on every change.
 - Dependabot for the GitHub Actions, `.editorconfig`.
+- **Dock fixes** (`dockfix/`, optional, not in the installer): the Dock route that makes Dock right-click menus open under
+  Liberator, and DockMenuFix that places them above the icon.
 
 ## 0.1.4 (2026-12-09)
 
